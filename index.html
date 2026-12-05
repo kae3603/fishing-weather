@@ -125,7 +125,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 
 <section class="card sm mut">
 <h2 style="color:var(--ink)">참고</h2>
-<p style="margin:0 0 8px">날씨·파도·수온·조위는 Open-Meteo 수치모델 예측, 수심은 GEBCO 해저지형(약 450m 격자) 값입니다. 항·포구 안쪽이나 복잡한 해안에서는 실제와 차이가 날 수 있어요. 조석 시각은 모델 조위로 계산해 공식 조석표와 수십 분 어긋날 수 있습니다. 물때는 음력 날짜로 계산합니다.</p>
+<p style="margin:0 0 8px">조석(만조·간조·조위)은 국립해양조사원 TideBED 공식 예측값으로, 가장 가까운 기준항에 조시차·조고비를 보정한 값입니다(높이는 기준면 기준 cm). 날씨·파도·수온·조류는 Open-Meteo 수치모델 예측, 수심은 GEBCO 해저지형(약 450m 격자) 값이라 항·포구 안쪽에서는 실제와 차이가 날 수 있어요. 물때는 음력 날짜로 계산합니다.</p>
 <p style="margin:0">출조 전에는 <a href="https://www.weather.go.kr/w/ocean/forecast/daily-forecast.do">기상청 해상예보·특보</a>와 <a href="https://www.khoa.go.kr/oceangrid/khoa/intro.do">국립해양조사원 바다누리 조석예보</a>를 꼭 함께 확인하세요. 구명조끼 착용, 갯바위·방파제 테트라포드 주의.</p>
 <p style="margin:8px 0 0"><button class="btn" id="mulBtn">물때 방식: <span id="mulMode">자동</span></button></p>
 </section>
@@ -194,6 +194,14 @@ const dname=d=>d==null?'-':DIR[Math.round(d/22.5)%16];
 const arrow=d=>`<svg class="arr" viewBox="0 0 24 24" style="transform:rotate(${(d||0)+180}deg)"><path d="M12 3l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
 async function getDepth(la,lo){const u=`https://wms.gebco.net/mapserv?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=GEBCO_LATEST_2&QUERY_LAYERS=GEBCO_LATEST_2&STYLES=&SRS=EPSG:4326&BBOX=${lo-.01},${la-.01},${lo+.01},${la+.01}&WIDTH=3&HEIGHT=3&X=1&Y=1&INFO_FORMAT=text/plain&FORMAT=image/png`;
  for(let k=0;k<2;k++){try{const t=await (await fetch(u)).text(),m=t.match(/value_list = '([-\d.]+)'/);if(m)return +m[1]}catch(e){}}return null}
+const TIDE_API='https://fishing-weather-lac.vercel.app/api/tidebed';
+async function getTide(la,lo){const t0=kstDay(Date.now()),reqs=[];
+ for(let d=0;d<7;d++){const dt=new Date((t0+d)*864e5),ymd=dt.getUTCFullYear()+String(dt.getUTCMonth()+1).padStart(2,'0')+String(dt.getUTCDate()).padStart(2,'0');
+  reqs.push(getJSON(`${TIDE_API}?lat=${la}&lot=${lo}&reqDate=${ymd}&min=10&numOfRows=144`).catch(()=>null))}
+ const rs=await Promise.all(reqs);let st='',pts=[];
+ for(const r of rs){let it=r&&r.body&&r.body.items&&r.body.items.item;if(!it)continue;if(!Array.isArray(it))it=[it];
+  for(const x of it){const v=parseFloat(x.slctdHgt),ms=Date.parse(String(x.slctdDt).replace(' ','T')+':00+09:00');if(isFinite(v)&&isFinite(ms)){pts.push([ms,v/100]);st=x.obsvtrNm||st}}}
+ if(pts.length<50)return null;pts.sort((a,b)=>a[0]-b[0]);return {st,pts}}
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
 async function load(force){
  if(!loc){openSheet();return}
@@ -206,8 +214,8 @@ async function load(force){
    getJSON(`https://api.open-meteo.com/v1/forecast?${p}&wind_speed_unit=ms&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,pressure_msl,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset`),
    getJSON(`https://marine-api.open-meteo.com/v1/marine?${p}&hourly=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,sea_level_height_msl`)]);
   let depth=cached&&cached.depth!==undefined?cached.depth:null;
-  if(depth===null)depth=await getDepth(loc.lat,loc.lon);
-  data={t:Date.now(),w,m,depth};store.set(key,data);render();
+  const [dp,tide]=await Promise.all([depth===null?getDepth(loc.lat,loc.lon):depth,getTide(loc.lat,loc.lon)]);depth=dp;
+  data={t:Date.now(),w,m,depth,tide};store.set(key,data);render();
  }catch(e){
   if(cached){data=cached;render();$('#status').textContent='인터넷 연결이 안 돼 마지막 저장 예보를 보여줘요 ('+fmtT(cached.t)+')'}
   else{$('#status').textContent='예보를 불러오지 못했어요. 연결을 확인하고 새로고침 해주세요.';$('#verdict').textContent='데이터 없음'}
@@ -232,7 +240,7 @@ const lvl=s=>s>=75?['좋음','var(--good)']:s>=50?['보통','var(--ok)']:s>=25?[
 function extremes(times,lv){const out=[];
  for(let i=1;i<lv.length-1;i++){const a=lv[i-1],b=lv[i],c=lv[i+1];if(a==null||b==null||c==null)continue;
   const hi=b>a&&b>=c,lo=b<a&&b<=c;if(!hi&&!lo)continue;const den=a-2*b+c,off=den?(a-c)/(2*den):0;
-  out.push({t:times[i]+off*3600e3,v:b-.25*(a-c)*off,hi})}return out}
+  out.push({t:times[i]+off*(times[i+1]-times[i]),v:b-.25*(a-c)*off,hi})}return out}
 
 function build(){
  const W=data.w.hourly,M=data.m.hourly,H=[];
@@ -240,12 +248,14 @@ function build(){
   H.push({ms,day:kstDay(ms),hr:+t.slice(11,13),tp:W.temperature_2m[i],at:W.apparent_temperature[i],pp:W.precipitation_probability[i]??0,pr:W.precipitation[i]??0,code:W.weather_code[i],ps:W.pressure_msl[i],cc:W.cloud_cover[i],vis:W.visibility?W.visibility[i]:null,ws:W.wind_speed_10m[i],wd:W.wind_direction_10m[i],wg:W.wind_gusts_10m[i],
    wv:g('wave_height'),wvd:g('wave_direction'),wvp:g('wave_period'),ww:g('wind_wave_height'),sw:g('swell_wave_height'),swp:g('swell_wave_period'),swd:g('swell_wave_direction'),sst:g('sea_surface_temperature'),cur:g('ocean_current_velocity'),curd:g('ocean_current_direction'),sl:g('sea_level_height_msl')})});
  H.forEach(h=>Object.assign(h,hourScore(h)));
- const ex=extremes(H.map(h=>h.ms),H.map(h=>h.sl));
+ const T=data.tide&&data.tide.pts;let ex,TP;
+ if(T){const mp=new Map(T);H.forEach(h=>{h.sl=mp.has(h.ms)?mp.get(h.ms):null});TP=T.map(([ms,v])=>({ms,sl:v}));ex=extremes(T.map(p=>p[0]),T.map(p=>p[1]))}
+ else{TP=H;ex=extremes(H.map(h=>h.ms),H.map(h=>h.sl))}
  const sun={};data.w.daily.time.forEach((d,i)=>{sun[kstDay(toMs(d+'T12:00'))]={rise:toMs(data.w.daily.sunrise[i]),set:toMs(data.w.daily.sunset[i])}});
  H.forEach(h=>{const s=sun[h.day],c=h.ms+1800e3,tags=[];
   if(s&&(Math.abs(c-s.rise)<=5400e3||Math.abs(c-s.set)<=5400e3))tags.push('해');
   if(ex.some(e=>c-e.t>=1800e3&&c-e.t<=3*3600e3))tags.push('물');h.tags=tags});
- return {H,ex,sun}}
+ return {H,ex,sun,TP}}
 
 /* ---------- 렌더 ---------- */
 let B=null;
@@ -286,7 +296,8 @@ function render(){
  const rng=dEx.length>1?Math.max(...dEx.map(e=>e.v))-Math.min(...dEx.map(e=>e.v)):null;
  $('#tideList').innerHTML=dEx.length?dEx.map(e=>`<div class="tide"><i class="${e.hi?'hi':'lo'}">${e.hi?'만조':'간조'}</i><b>${hhmm(e.t)}</b><i class="mut">${Math.round(e.v*100)}cm</i></div>`).join(''):'<p class="sm mut">이 위치는 조위 예보가 없어요. 바다 쪽으로 위치를 옮겨 보세요.</p>';
  let tn='';if(rng!=null)tn+=`<span>조차 <b>${Math.round(rng*100)}cm</b></span>`;
- if(sel===0&&nowH&&B.ex.length){const nx=B.ex.find(e=>e.t>Date.now());if(nx){const m=Math.round((nx.t-Date.now())/6e4);tn+=`<span>지금 <b>${nx.hi?'들물(밀물)':'날물(썰물)'}</b> · ${nx.hi?'만조':'간조'}까지 ${Math.floor(m/60)}시간 ${m%60}분</span>`}}
+ if(sel===0&&nowH&&B.ex.length){const nx=B.ex.find(e=>e.t>Date.now());if(nx){const m=Math.round((nx.t-Date.now())/6e4);tn+=`<span>지금 <b>${nx.hi?'들물(밀물)':'날물(썰물)'}</b> · ${nx.hi?'만조':'간조'}까지 ${m>=60?Math.floor(m/60)+'시간 ':''}${m%60}분</span>`}}
+ tn+=`<span class="mut sm" style="flex-basis:100%">${data.tide?'국립해양조사원 공식 예측 · 기준항 '+esc(data.tide.st):'모델 예측 (공식 조석 자료를 받지 못함)'}</span>`;
  $('#tideNow').innerHTML=tn;
  // 상황 카드
  const isNow=sel===0&&nowH,R0=isNow?nowH:(DH.find(h=>h.hr===12)||DH[0]);
@@ -318,7 +329,7 @@ function ranges(a){const r=[];let s=a[0],p=a[0];for(let i=1;i<=a.length;i++){if(
 function beaufort(v){return v<1.6?'고요':v<3.4?'남실바람':v<5.5?'산들바람':v<8?'건들바람':v<10.8?'흔들바람':v<13.9?'된바람':v<17.2?'센바람':'큰바람'}
 function drawTide(day){
  const svg=$('#tideSvg'),Wd=svg.clientWidth||340,Ht=svg.clientHeight||190;
- const pts=B.H.filter(h=>h.ms>=day*864e5-9*3600e3&&h.ms<=day*864e5+15*3600e3&&h.sl!=null);
+ const pts=B.TP.filter(h=>h.ms>=day*864e5-9*3600e3&&h.ms<=day*864e5+15*3600e3&&h.sl!=null);
  if(pts.length<3){svg.innerHTML=`<text x="${Wd/2}" y="${Ht/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">조위 데이터 없음</text>`;return}
  const t0=day*864e5-9*3600e3,t1=t0+864e5,vs=pts.map(p=>p.sl),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.15||.1;
  const X=t=>12+(t-t0)/(t1-t0)*(Wd-24),Y=v=>Ht-26-(v-lo+pad)/(hi-lo+2*pad)*(Ht-56);
