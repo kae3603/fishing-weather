@@ -432,11 +432,12 @@ function drawTide(day){
  svg.innerHTML=`<defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sea)" stop-opacity=".45"/><stop offset="1" stop-color="var(--sea)" stop-opacity=".04"/></linearGradient></defs>${g}<path d="${area}" fill="url(#tg)"/><path d="${d}" fill="none" stroke="var(--sea)" stroke-width="2.5"/>${now}${ex}`}
 
 /* ---------- 위치 ---------- */
-function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load()}
-function gps(){if(!navigator.geolocation){$('#status').textContent='이 브라우저는 위치 기능을 지원하지 않아요.';return}
- $('#status').textContent='현재 위치 찾는 중…';
+function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load();if(tab==='land')loadLand(true)}
+const stat=m=>{$('#status').textContent=m;$('#lstatus').textContent=m};
+function gps(){if(!navigator.geolocation){stat('이 브라우저는 위치 기능을 지원하지 않아요.');return}
+ stat('현재 위치 찾는 중…');
  navigator.geolocation.getCurrentPosition(p=>setLoc('현재 위치',p.coords.latitude,p.coords.longitude),
-  e=>{$('#status').textContent='위치 권한이 없어요. 설정 > 개인정보 보호 > 위치 서비스 > Safari 웹 사이트를 허용하거나 포인트를 직접 고르세요.'},{enableHighAccuracy:true,timeout:15000,maximumAge:300000})}
+  e=>{stat('위치 권한이 없어요. 설정 > 개인정보 보호 > 위치 서비스 > Safari 웹 사이트를 허용하거나 포인트를 직접 고르세요.')},{enableHighAccuracy:true,timeout:15000,maximumAge:300000})}
 const sheet=$('#sheet');
 function li(n,la,lo,extra){const f=favs.some(x=>x[0]===n&&Math.abs(x[1]-la)<1e-3);
  return `<li><button data-n="${esc(n)}" data-la="${la}" data-lo="${lo}">${esc(n)}<br><span class="sm mut">${esc(extra||(+la).toFixed(2)+', '+(+lo).toFixed(2))}</span></button><button class="star" aria-label="즐겨찾기" data-fav="${esc(n)}|${la}|${lo}">${f?'★':'☆'}</button></li>`}
@@ -455,8 +456,8 @@ $('#srchForm').addEventListener('submit',async e=>{e.preventDefault();const q=$(
   $('#results').innerHTML=(r.results||[]).map(x=>li(x.name,x.latitude,x.longitude,[x.admin1,x.admin2].filter(Boolean).join(' '))).join('')||'<li class="sm mut" style="padding:10px 0">결과가 없어요. 시·군 이름이나 좌표로 찾아보세요.</li>'}
  catch(err){$('#results').innerHTML='<li class="sm mut" style="padding:10px 0">검색 실패 — 연결을 확인하세요</li>'}});
 $('#llForm').addEventListener('submit',e=>{e.preventDefault();const m=$('#ll').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(m)setLoc('좌표 '+(+m[1]).toFixed(3)+', '+(+m[2]).toFixed(3),m[1],m[2])});
-$('#locBtn').addEventListener('click',()=>tab==='land'?loadLand(true):openSheet());$('#closeSheet').addEventListener('click',closeSheet);
-$('#gpsBtn').addEventListener('click',()=>tab==='land'?loadLand(true):gps());$('#gps2').addEventListener('click',gps);
+$('#locBtn').addEventListener('click',openSheet);$('#closeSheet').addEventListener('click',closeSheet);
+$('#gpsBtn').addEventListener('click',gps);$('#gps2').addEventListener('click',gps);
 $('#refBtn').addEventListener('click',()=>tab==='land'?loadLand(true):load(true));
 $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b){sel=+b.dataset.i;render()}});
 $('#mulBtn').addEventListener('click',()=>{mulMode=mulMode==='auto'?'7':mulMode==='7'?'8':'auto';store.set('mulMode',mulMode);if(data)render();else $('#mulMode').textContent=mulMode==='auto'?'자동':mulMode+'물때식'});
@@ -493,15 +494,15 @@ function midTm(){const k=kst(Date.now()-40*60e3);if(k.h>=18)return k.ymd+'1800';
 async function getMid(la,lo){let b=null;for(const c of MIDC){const d=distKm(la,lo,c[1],c[2]);if(!b||d<b[1])b=[c[0],d]}if(!b||b[1]>120)return null;const tm=midTm();
  const [ta,ld]=await Promise.all([kfc('midta',`regId=${b[0]}&tmFc=${tm}`),kfc('midland',`regId=${midLandReg(b[0])}&tmFc=${tm}`)]);return ta||ld?{tm,ta:ta&&ta[0],ld:ld&&ld[0]}:null}
 const wKind=w=>!w?'cloud':/눈/.test(w)&&!/비/.test(w)?'snow':/비|소나기/.test(w)?'rain':/흐림/.test(w)?'cloud':/구름/.test(w)?'partly':'sun';
-async function loadLand(force){if(landBusy)return;if(land&&!force&&Date.now()-land.t<20*60e3){renderLand();return}
- landBusy=true;$('#lstatus').textContent='현재 위치와 날씨를 불러오는 중…';
- let pos=await getPos(),note='';if(!pos){if(loc){pos=[loc.lat,loc.lon];note='위치 권한이 없어 바다 포인트 기준으로 보여줘요.'}else{$('#lstatus').textContent='위치 권한을 허용하거나 바다 탭에서 포인트를 먼저 골라 주세요.';landBusy=false;return}}
- const [la,lo]=pos,{nx,ny}=dfs(la,lo),B2=bases(),g=`nx=${nx}&ny=${ny}`;
+async function loadLand(force){if(landBusy)return;if(!loc){$('#lstatus').textContent='위치를 골라 주세요. 바다·육지 탭이 같은 위치를 함께 써요.';openSheet();return}
+ const same=land&&Math.abs(land.la-loc.lat)<1e-4&&Math.abs(land.lo-loc.lon)<1e-4;if(same&&!force&&Date.now()-land.t<20*60e3){renderLand();return}
+ landBusy=true;$('#lstatus').textContent='날씨를 불러오는 중…';const note='';
+ const la=loc.lat,lo=loc.lon,{nx,ny}=dfs(la,lo),B2=bases(),g=`nx=${nx}&ny=${ny}`;
  try{const [nc,uf,vf,om,nm,mid]=await Promise.all([kfc('ncst',`base_date=${B2.ncst[0]}&base_time=${B2.ncst[1]}&${g}`),kfc('ufcst',`base_date=${B2.ufcst[0]}&base_time=${B2.ufcst[1]}&${g}`),kfc('vfcst',`base_date=${B2.vfcst[0]}&base_time=${B2.vfcst[1]}&${g}&numOfRows=1000`),
-   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul&wind_speed_unit=ms&forecast_days=10&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset`).catch(()=>null),placeName(la,lo),getMid(la,lo)]);
+   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul&wind_speed_unit=ms&forecast_days=10&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset`).catch(()=>null),(loc.name==='현재 위치'?placeName(la,lo).then(n=>n||loc.name):Promise.resolve(loc.name)),getMid(la,lo)]);
   if(!om&&!vf)throw 0;land={t:Date.now(),la,lo,nm,note,nc,uf,vf,om,mid};store.set('land',land);renderLand()}
  catch(e){$('#lstatus').textContent=land?'연결이 안 돼 마지막 저장 날씨를 보여줘요.':'날씨를 불러오지 못했어요. 연결을 확인해 주세요.';if(land)renderLand()}
- landBusy=false}
+ landBusy=false;if(loc&&(Math.abs(la-loc.lat)>1e-4||Math.abs(lo-loc.lon)>1e-4))loadLand(true)}
 function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=!!L0.vf;
  const kv=(arr,cat)=>{const x=arr&&arr.find(i=>i.category===cat);return x?x.obsrValue??x.fcstValue:null};
  // 시간별 (KMA 단기예보 우선)
@@ -542,7 +543,7 @@ function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=
  $('#lSrc').textContent=(kma||md?[kma?`현재·시간별·${kd}일치 일별: 기상청 단기예보(초단기실황 포함)`:'',md?`${md}일치: 기상청 중기예보`:'',od?`${od}일치: Open-Meteo 예보`:''].filter(Boolean).join(', '):'기상청 예보 API가 아직 승인되지 않아 Open-Meteo 예보로 보여줘요. 승인되면 자동으로 기상청 자료로 바뀌어요.')+' · 일별은 오전/오후 날씨, 강수확률(오전/오후)';
  $('#lstatus').textContent=L0.note||'';if(tab==='land')syncHeader()}
 const WDN=d=>['일','월','화','수','목','금','토'][new Date(d*864e5).getUTCDay()]+'요일';
-function syncHeader(){if(tab==='land'){$('#locName').textContent=land&&land.nm?land.nm:'현재 위치';$('#locSub').textContent=land?'육지 날씨 · 업데이트 '+fmtT(land.t):'위치 확인 중'}
+function syncHeader(){if(tab==='land'&&loc){$('#locName').textContent=loc.name;$('#locSub').textContent=land?'육지 날씨'+(land.nm&&land.nm!==loc.name?' · '+land.nm:'')+' · '+fmtT(land.t):'불러오는 중'}
  else if(loc&&data){$('#locName').textContent=loc.name;$('#locSub').textContent=loc.lat.toFixed(3)+', '+loc.lon.toFixed(3)+' · 업데이트 '+fmtT(data.t)}}
 function setTab(t){tab=t;store.set('tab',t);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
  $('#seaView').hidden=t!=='sea';$('#landView').hidden=t!=='land';syncHeader();if(t==='land')loadLand(false);else if(data)drawTide([...new Set(B.H.map(h=>h.day))].filter(d=>d>=kstDay(Date.now()))[sel])}
