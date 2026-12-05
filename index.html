@@ -153,12 +153,37 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 <div class="panel">
 <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">낚시 포인트 선택</h2><button class="btn" id="closeSheet">닫기</button></div>
 <button class="btn" id="gps2" style="width:100%;margin-top:12px">현재 위치(GPS) 사용</button>
+<button class="btn pri" id="mapBtn" style="width:100%;margin-top:8px">지도에서 포인트 찍기</button>
 <form class="srch" id="srchForm"><input id="q" placeholder="지명 검색 (예: 통영, 영흥도)" autocomplete="off"><button class="btn">검색</button></form>
 <form class="srch" id="llForm"><input id="ll" placeholder="좌표 직접 입력 (예: 34.83, 128.42)" inputmode="decimal" autocomplete="off"><button class="btn">이동</button></form>
 <ul class="list" id="results"></ul>
 <p class="sec">즐겨찾기</p><ul class="list" id="favs"></ul>
 <p class="sec">주요 낚시 포인트</p><ul class="list" id="presets"></ul>
 </div></div>
+
+<style>
+[hidden]{display:none!important}
+.pri{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
+.pri:disabled{opacity:.45}
+.mapm{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
+.mapbar{display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
+.seg{display:flex;flex:1;justify-content:center}.seg .btn{border-radius:0;min-width:64px}.seg .btn:first-child{border-radius:12px 0 0 12px}.seg .btn:last-child{border-radius:0 12px 12px 0}
+.seg .btn[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#fff}
+#map{flex:1;min-height:0;background:#cfe3f2}
+.mapfoot{padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);display:grid;gap:8px}
+.mapfoot p{margin:0;font-size:15px}
+.mapfoot input{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card2)}
+.leaflet-container{font:inherit}
+</style>
+<div class="mapm" id="mapModal" hidden role="dialog" aria-label="지도에서 포인트 찍기">
+<div class="mapbar"><button class="btn" id="mapClose">닫기</button>
+<div class="seg"><button class="btn" data-layer="map" aria-pressed="false">지도</button><button class="btn" data-layer="sat" aria-pressed="false">위성</button></div>
+<button class="btn ib" id="mapGps" aria-label="내 위치로"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
+<div id="map"></div>
+<div class="mapfoot"><p id="mapInfo">지도를 눌러 낚시할 곳을 찍으세요. 바다 위를 찍어야 파도·조석 정보가 정확해요.</p>
+<input id="mapName" placeholder="포인트 이름 (적으면 즐겨찾기에 저장)" autocomplete="off">
+<button class="btn pri" id="mapOk" disabled>이 위치 날씨 보기</button></div>
+</div>
 
 <script>
 {
@@ -407,6 +432,36 @@ $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(
 $('#mulBtn').addEventListener('click',()=>{mulMode=mulMode==='auto'?'7':mulMode==='7'?'8':'auto';store.set('mulMode',mulMode);if(data)render();else $('#mulMode').textContent=mulMode==='auto'?'자동':mulMode+'물때식'});
 const ro=new ResizeObserver(()=>{if(B)drawTide([...new Set(B.H.map(h=>h.day))].filter(d=>d>=kstDay(Date.now()))[sel])});ro.observe($('#tideSvg'));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&data&&Date.now()-data.t>30*60e3)load(true)});
+/* ---------- 지도 ---------- */
+let map=null,layers=null,pickMk=null,pick=null,layer=store.get('mapLayer','sat'),pickSeq=0;
+function loadLeaflet(){if(window.L)return Promise.resolve();return new Promise((ok,no)=>{
+ const l=document.createElement('link');l.rel='stylesheet';l.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(l);
+ const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function setLayer(k){layer=k;store.set('mapLayer',k);document.querySelectorAll('[data-layer]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.layer===k));
+ if(map){Object.values(layers).forEach(x=>map.removeLayer(x));layers[k].addTo(map)}}
+async function setPick(la,lo){pick=[la,lo];const my=++pickSeq;
+ if(pickMk)pickMk.setLatLng(pick);else pickMk=L.circleMarker(pick,{radius:10,color:'#fff',weight:3,fillColor:'#e0413a',fillOpacity:1}).addTo(map);
+ $('#mapOk').disabled=false;$('#mapInfo').textContent=`${la.toFixed(4)}, ${lo.toFixed(4)} · 수심 확인 중…`;
+ const d=await getDepth(la,lo);if(my!==pickSeq)return;
+ $('#mapInfo').textContent=`${la.toFixed(4)}, ${lo.toFixed(4)} · `+(d==null?'수심 정보 없음':d<0?`수심 약 ${Math.round(-d)}m`:`육지 또는 얕은 곳 — 조금 더 바다 쪽을 찍어 보세요`)}
+async function openMap(){closeSheet();$('#mapModal').hidden=false;$('#mapName').value='';
+ try{await loadLeaflet()}catch(e){$('#mapInfo').textContent='지도를 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
+ if(!map){map=L.map('map',{zoomControl:true,attributionControl:true}).setView(loc?[loc.lat,loc.lon]:[35.6,127.8],loc?12:7);
+  layers={map:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}),
+   sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Esri'})};
+  setLayer(layer);map.on('click',e=>setPick(e.latlng.lat,e.latlng.lng))}
+ else if(loc)map.setView([loc.lat,loc.lon],Math.max(map.getZoom(),11));
+ if(map._favLayer)map.removeLayer(map._favLayer);map._favLayer=L.layerGroup(favs.map(f=>L.circleMarker([f[1],f[2]],{radius:6,color:'#fff',weight:2,fillColor:'#f4b63f',fillOpacity:1}).bindTooltip(esc(f[0])).on('click',ev=>{L.DomEvent.stopPropagation(ev);setPick(f[1],f[2]);$('#mapName').value=f[0]}))).addTo(map);
+ if(loc)setPick(loc.lat,loc.lon);
+ setTimeout(()=>map.invalidateSize(),60)}
+$('#mapBtn').addEventListener('click',openMap);
+$('#mapClose').addEventListener('click',()=>{$('#mapModal').hidden=true});
+document.querySelectorAll('[data-layer]').forEach(b=>b.addEventListener('click',()=>setLayer(b.dataset.layer)));
+$('#mapGps').addEventListener('click',()=>{if(!navigator.geolocation||!map)return;$('#mapInfo').textContent='내 위치 찾는 중…';
+ navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],13);setPick(p.coords.latitude,p.coords.longitude)},()=>{$('#mapInfo').textContent='위치 권한이 없어요. 지도를 직접 눌러 주세요.'},{enableHighAccuracy:true,timeout:15000})});
+$('#mapOk').addEventListener('click',()=>{if(!pick)return;const nm=$('#mapName').value.trim();
+ if(nm&&!favs.some(f=>f[0]===nm&&Math.abs(f[1]-pick[0])<1e-3)){favs.unshift([nm,+pick[0].toFixed(4),+pick[1].toFixed(4)]);store.set('favs',favs)}
+ $('#mapModal').hidden=true;setLoc(nm||('지도 포인트 '+pick[0].toFixed(3)+', '+pick[1].toFixed(3)),pick[0],pick[1])});
 if(loc)load();else{$('#verdict').textContent='위치를 골라주세요';openSheet()}
 }
 </script>
