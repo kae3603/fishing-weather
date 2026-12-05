@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   q.set('type', 'json');
   q.set('serviceKey', process.env.DATA_KEY);
   try {
-    const r = await fetch('https://apis.data.go.kr/1192136/tidebed?' + q.toString());
+    const r = await fetch('https://apis.data.go.kr/1192136/tidebed/GetTidebedApiService?' + q.toString());
     const text = await r.text();
     res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=86400');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
