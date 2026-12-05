@@ -202,7 +202,7 @@ async function getDepth(la,lo){const u=`https://wms.gebco.net/mapserv?SERVICE=WM
  for(let k=0;k<2;k++){try{const t=await (await fetch(u)).text(),m=t.match(/value_list = '([-\d.]+)'/);if(m)return +m[1]}catch(e){}}return null}
 const API='https://fishing-weather-lac.vercel.app/api',TIDE_API=API+'/tidebed';
 const OBS_TP={B:'해양기상부이',C:'파고부이',L:'등표',N:'조위관측소',F:'연안방재',G:'파랑계',J:'기상1호'};
-async function getObs(){try{const r=await fetch(API+'/kma?ep=sea_obs.php&stn=0');if(!r.ok)return null;const t=await r.text(),out=[];
+async function getObs(){try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),12000);const r=await fetch(API+'/kma?ep=sea_obs.php&stn=0&help=1',{signal:ac.signal});clearTimeout(tm);if(!r.ok)return null;const t=await r.text(),out=[];
  for(const l of t.split('\n')){if(!/^[A-Z],/.test(l))continue;const c=l.split(',').map(x=>x.trim());if(c[0]==='D')continue;
   const n=i=>{const v=parseFloat(c[i]);return isFinite(v)&&v>-90?v:null};
   out.push({tp:c[0],tm:c[1],id:c[2],nm:c[3],lon:n(4),lat:n(5),wh:n(6),wd:n(7),ws:n(8),gst:n(9),tw:n(10),ta:n(11),pa:n(12)})}
@@ -227,8 +227,10 @@ async function load(force){
    getJSON(`https://api.open-meteo.com/v1/forecast?${p}&wind_speed_unit=ms&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,pressure_msl,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset`),
    getJSON(`https://marine-api.open-meteo.com/v1/marine?${p}&hourly=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,sea_level_height_msl`)]);
   let depth=cached&&cached.depth!==undefined?cached.depth:null;
-  const [dp,tide,obs]=await Promise.all([depth===null?getDepth(loc.lat,loc.lon):depth,getTide(loc.lat,loc.lon),getObs()]);depth=dp;
-  data={t:Date.now(),w,m,depth,tide,obs};store.set(key,data);render();
+  const obsP=getObs();
+  const [dp,tide]=await Promise.all([depth===null?getDepth(loc.lat,loc.lon):depth,getTide(loc.lat,loc.lon)]);depth=dp;
+  data={t:Date.now(),w,m,depth,tide,obs:cached&&cached.obs||null};store.set(key,data);render();
+  const obs=await obsP;if(obs&&data&&data.t){data.obs=obs;store.set(key,data);render()}
  }catch(e){
   if(cached){data=cached;render();$('#status').textContent='인터넷 연결이 안 돼 마지막 저장 예보를 보여줘요 ('+fmtT(cached.t)+')'}
   else{$('#status').textContent='예보를 불러오지 못했어요. 연결을 확인하고 새로고침 해주세요.';$('#verdict').textContent='데이터 없음'}
