@@ -237,10 +237,15 @@ function hourScore(h){let s=100,f=[];const danger=[];
 function judge(use){const best=use.reduce((a,h)=>h.s>a.s?h:a,use[0]),avg=use.reduce((a,h)=>a+h.s,0)/Math.max(1,use.length),sc=Math.round(best.s*0.6+avg*0.4);
  return {best,sc,L:lvl(sc),danger:[...new Set(use.flatMap(h=>h.danger))]}}
 const lvl=s=>s>=75?['좋음','var(--good)']:s>=50?['보통','var(--ok)']:s>=25?['주의','var(--warn)']:['비추천','var(--bad)'];
-function extremes(times,lv){const out=[];
- for(let i=1;i<lv.length-1;i++){const a=lv[i-1],b=lv[i],c=lv[i+1];if(a==null||b==null||c==null)continue;
-  const hi=b>a&&b>=c,lo=b<a&&b<=c;if(!hi&&!lo)continue;const den=a-2*b+c,off=den?(a-c)/(2*den):0;
-  out.push({t:times[i]+off*(times[i+1]-times[i]),v:b-.25*(a-c)*off,hi})}return out}
+function extremes(times,lv){const V=lv.map(v=>v==null?NaN:+v),F=V.filter(isFinite),out=[];if(F.length<3)return out;
+ const thr=Math.max(.05,(Math.max(...F)-Math.min(...F))*.1);let mode=0,hi=-1,lo=-1;
+ const rec=(k,isHi)=>{let a=k,b=k;while(a>0&&V[a-1]===V[k])a--;while(b<V.length-1&&V[b+1]===V[k])b++;let t=(times[a]+times[b])/2,v=V[k];
+  if(a===b&&a>0&&b<V.length-1&&isFinite(V[a-1])&&isFinite(V[a+1])){const p=V[a-1],q=V[a+1],den=p-2*v+q,off=den?(p-q)/(2*den):0;if(Math.abs(off)<1){t=times[a]+off*(times[a+1]-times[a]);v=v-.25*(p-q)*off}}out.push({t,v,hi:isHi})};
+ for(let i=0;i<V.length;i++){const v=V[i];if(!isFinite(v))continue;if(hi<0){hi=lo=i;continue}
+  if(mode>=0&&v>=V[hi])hi=i;if(mode<=0&&v<=V[lo])lo=i;
+  if(mode>=0&&V[hi]-v>thr){if(mode===1)rec(hi,true);mode=-1;lo=i}
+  else if(mode<=0&&v-V[lo]>thr){if(mode===-1)rec(lo,false);mode=1;hi=i}}
+ return out}
 
 function build(){
  const W=data.w.hourly,M=data.m.hourly,H=[];
