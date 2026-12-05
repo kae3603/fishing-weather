@@ -487,13 +487,19 @@ async function kfc(op,qs){const pref=store.get('kfcSrc',null),order=pref?[pref,p
   if(r.ok&&j.response.header&&j.response.header.resultCode==='00'&&it&&it.length){store.set('kfcSrc',src);return it}}catch(e){}}return null}
 function getPos(){return new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),()=>ok(null),{enableHighAccuracy:false,timeout:10000,maximumAge:600000})})}
 async function placeName(la,lo){try{const j=await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=ko`);return [j.principalSubdivision,j.city||j.locality].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' ')||null}catch(e){return null}}
+const MIDC=[['11B10101',37.57,126.98],['11B20201',37.46,126.71],['11B20601',37.26,127.03],['11B20305',37.76,126.78],['11B20701',37.27,127.44],['11B20606',36.99,127.11],['11D10301',37.88,127.73],['11D10401',37.34,127.92],['11D20501',37.75,128.9],['11D20401',38.21,128.59],['11D20201',37.68,128.72],['11D20601',37.52,129.11],['11C20401',36.35,127.38],['11C20404',36.48,127.29],['11C20101',36.78,126.45],['11C20201',36.33,126.61],['11C20301',36.81,127.15],['11C10301',36.64,127.49],['11C10101',36.99,127.93],['11F20501',35.16,126.85],['21F20801',34.81,126.39],['11F20401',34.76,127.66],['11F20603',34.95,127.49],['11F20301',34.31,126.76],['11F10201',35.82,127.15],['21F10501',35.97,126.74],['11F10401',35.42,127.39],['11H10701',35.87,128.6],['11H10501',36.57,128.73],['11H10201',36.02,129.34],['11H10101',36.99,129.4],['11H20201',35.18,129.08],['11H20101',35.54,129.31],['11H20301',35.23,128.68],['11H20401',34.85,128.43],['11H20701',35.18,128.11],['11G00201',33.5,126.53],['11G00401',33.25,126.56],['11E00101',37.48,130.9]];
+const midLandReg=c=>c[0]==='1'&&c[2]==='E'?'11H10000':c.startsWith('11B')?'11B00000':c.startsWith('11G')?'11G00000':'11'+c.slice(2,4)+'0000';
+function midTm(){const k=kst(Date.now()-40*60e3);if(k.h>=18)return k.ymd+'1800';if(k.h>=6)return k.ymd+'0600';return kst(Date.now()-40*60e3-864e5).ymd+'1800'}
+async function getMid(la,lo){let b=null;for(const c of MIDC){const d=distKm(la,lo,c[1],c[2]);if(!b||d<b[1])b=[c[0],d]}if(!b||b[1]>120)return null;const tm=midTm();
+ const [ta,ld]=await Promise.all([kfc('midta',`regId=${b[0]}&tmFc=${tm}`),kfc('midland',`regId=${midLandReg(b[0])}&tmFc=${tm}`)]);return ta||ld?{tm,ta:ta&&ta[0],ld:ld&&ld[0]}:null}
+const wKind=w=>!w?'cloud':/눈/.test(w)&&!/비/.test(w)?'snow':/비|소나기/.test(w)?'rain':/흐림/.test(w)?'cloud':/구름/.test(w)?'partly':'sun';
 async function loadLand(force){if(landBusy)return;if(land&&!force&&Date.now()-land.t<20*60e3){renderLand();return}
  landBusy=true;$('#lstatus').textContent='현재 위치와 날씨를 불러오는 중…';
  let pos=await getPos(),note='';if(!pos){if(loc){pos=[loc.lat,loc.lon];note='위치 권한이 없어 바다 포인트 기준으로 보여줘요.'}else{$('#lstatus').textContent='위치 권한을 허용하거나 바다 탭에서 포인트를 먼저 골라 주세요.';landBusy=false;return}}
  const [la,lo]=pos,{nx,ny}=dfs(la,lo),B2=bases(),g=`nx=${nx}&ny=${ny}`;
- try{const [nc,uf,vf,om,nm]=await Promise.all([kfc('ncst',`base_date=${B2.ncst[0]}&base_time=${B2.ncst[1]}&${g}`),kfc('ufcst',`base_date=${B2.ufcst[0]}&base_time=${B2.ufcst[1]}&${g}`),kfc('vfcst',`base_date=${B2.vfcst[0]}&base_time=${B2.vfcst[1]}&${g}&numOfRows=1000`),
-   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul&wind_speed_unit=ms&forecast_days=10&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset`).catch(()=>null),placeName(la,lo)]);
-  if(!om&&!vf)throw 0;land={t:Date.now(),la,lo,nm,note,nc,uf,vf,om};store.set('land',land);renderLand()}
+ try{const [nc,uf,vf,om,nm,mid]=await Promise.all([kfc('ncst',`base_date=${B2.ncst[0]}&base_time=${B2.ncst[1]}&${g}`),kfc('ufcst',`base_date=${B2.ufcst[0]}&base_time=${B2.ufcst[1]}&${g}`),kfc('vfcst',`base_date=${B2.vfcst[0]}&base_time=${B2.vfcst[1]}&${g}&numOfRows=1000`),
+   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul&wind_speed_unit=ms&forecast_days=10&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset`).catch(()=>null),placeName(la,lo),getMid(la,lo)]);
+  if(!om&&!vf)throw 0;land={t:Date.now(),la,lo,nm,note,nc,uf,vf,om,mid};store.set('land',land);renderLand()}
  catch(e){$('#lstatus').textContent=land?'연결이 안 돼 마지막 저장 날씨를 보여줘요.':'날씨를 불러오지 못했어요. 연결을 확인해 주세요.';if(land)renderLand()}
  landBusy=false}
 function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=!!L0.vf;
@@ -517,6 +523,10 @@ function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=
   for(const o of Object.values(days)){if(o.mn==null)o.mn=od[o.d]?Math.min(od[o.d][0],...o.ts):Math.min(...o.ts);if(o.mx==null)o.mx=od[o.d]?Math.max(od[o.d][1],...o.ts):Math.max(...o.ts)}}
  if(om){om.daily.time.forEach((t,i)=>{const d=dkey(toMs(t+'T12:00'));if(days[d]&&days[d].ts.length>=8)return;const k=oKind(om.daily.weather_code[i]),p=om.daily.precipitation_probability_max[i];
   days[d]={d,src:'o',mn:om.daily.temperature_2m_min[i],mx:om.daily.temperature_2m_max[i],am:k,pm:k,pa:p,pp:p}})}
+ if(L0.mid){const M=L0.mid,base=kstDay(Date.parse(`${M.tm.slice(0,4)}-${M.tm.slice(4,6)}-${M.tm.slice(6,8)}T12:00:00+09:00`)),ta=M.ta||{},ld=M.ld||{};
+  for(let n=3;n<=10;n++){const mn=ta['taMin'+n],mx=ta['taMax'+n],wa=ld['wf'+n+'Am']??ld['wf'+n],wp=ld['wf'+n+'Pm']??ld['wf'+n];if(mn==null&&wa==null)continue;const d=base+n;
+   if(days[d]&&days[d].src==='k'&&days[d].ts.length>=8)continue;const o=days[d]||{d};if((mn??o.mn)==null||(mx??o.mx)==null)continue;
+   days[d]={d,src:'m',mn:mn??o.mn,mx:mx??o.mx,am:wa?wKind(wa):o.am,pm:wp?wKind(wp):o.pm,pa:ld['rnSt'+n+'Am']??ld['rnSt'+n]??o.pa,pp:ld['rnSt'+n+'Pm']??ld['rnSt'+n]??o.pp,wa,wp}}}
  const today=kstDay(now),DL=Object.values(days).filter(o=>o.d>=today).sort((a,b)=>a.d-b.d).slice(0,10);
  const td=DL.find(o=>o.d===today),sr=om&&om.daily;
  $('#lChips').innerHTML=[feel!=null?`<span class="chip">체감 ${Math.round(feel)}°</span>`:'',td?`<span class="chip">최저 ${Math.round(td.mn)}° · 최고 ${Math.round(td.mx)}°</span>`:'',reh!=null?`<span class="chip">습도 ${Math.round(reh)}%</span>`:'',
@@ -528,8 +538,8 @@ function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=
  $('#lDays').innerHTML=DL.map(o=>`<div class="drow"><span><b>${o.d===today?'오늘':o.d===today+1?'내일':WDN(o.d)}</b><br><span class="sm mut">${new Date(o.d*864e5).getUTCMonth()+1}/${new Date(o.d*864e5).getUTCDate()}</span></span>
   <span>${icon(o.am)}${icon(o.pm)}</span><span><span class="pop">${o.pa===o.pp?o.pa+'%':o.pa+'% / '+o.pp+'%'}</span><div class="tbar"><i style="left:${(o.mn-gmn)/sp*100}%;right:${(gmx-o.mx)/sp*100}%"></i></div></span>
   <span class="tmm"><span class="mut">${Math.round(o.mn)}°</span> / <b>${Math.round(o.mx)}°</b></span></div>`).join('');
- const kd=DL.filter(o=>o.src==='k').length;
- $('#lSrc').textContent=(kma?`현재·시간별·${kd}일치 일별: 기상청 단기예보(초단기실황 포함)`+(DL.length>kd?`, 이후: Open-Meteo 예보`:''):'기상청 예보 API가 아직 승인되지 않아 Open-Meteo 예보로 보여줘요. 승인되면 자동으로 기상청 자료로 바뀌어요.')+' · 일별은 오전/오후 날씨, 강수확률(오전/오후)';
+ const kd=DL.filter(o=>o.src==='k').length,md=DL.filter(o=>o.src==='m').length,od=DL.length-kd-md;
+ $('#lSrc').textContent=(kma||md?[kma?`현재·시간별·${kd}일치 일별: 기상청 단기예보(초단기실황 포함)`:'',md?`${md}일치: 기상청 중기예보`:'',od?`${od}일치: Open-Meteo 예보`:''].filter(Boolean).join(', '):'기상청 예보 API가 아직 승인되지 않아 Open-Meteo 예보로 보여줘요. 승인되면 자동으로 기상청 자료로 바뀌어요.')+' · 일별은 오전/오후 날씨, 강수확률(오전/오후)';
  $('#lstatus').textContent=L0.note||'';if(tab==='land')syncHeader()}
 const WDN=d=>['일','월','화','수','목','금','토'][new Date(d*864e5).getUTCDay()]+'요일';
 function syncHeader(){if(tab==='land'){$('#locName').textContent=land&&land.nm?land.nm:'현재 위치';$('#locSub').textContent=land?'육지 날씨 · 업데이트 '+fmtT(land.t):'위치 확인 중'}
