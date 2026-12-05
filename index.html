@@ -160,11 +160,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const PRESETS=[
-["인천 영흥도",37.25,126.46],["태안 안흥·신진도",36.67,126.12],["보령 오천항",36.43,126.50],["군산 비응항",35.94,126.50],
-["목포·신안",34.78,126.33],["완도",34.30,126.78],["여수 돌산",34.62,127.78],["남해",34.73,128.00],
-["통영",34.80,128.43],["거제 지세포",34.82,128.72],["부산 기장",35.24,129.24],["울산 간절곶",35.36,129.37],
-["포항 구룡포",35.99,129.58],["울진 후포",36.68,129.47],["강릉 주문진",37.89,128.84],["속초",38.21,128.61],
-["제주 서귀포",33.23,126.56],["제주 차귀도",33.31,126.15],["추자도",33.95,126.30],["울릉도",37.48,130.92]];
+["인천 영흥도",37.285,126.418],["태안 안흥·신진도",36.67,126.12],["보령 오천항",36.441,126.487],["군산 비응항",35.94,126.518],
+["목포·신안",34.78,126.33],["완도",34.311,126.793],["여수 돌산",34.62,127.798],["남해",34.719,128.013],
+["통영",34.811,128.443],["거제 지세포",34.82,128.738],["부산 기장",35.24,129.258],["울산 간절곶",35.36,129.37],
+["포항 구룡포",35.99,129.58],["울진 후포",36.68,129.488],["강릉 주문진",37.89,128.84],["속초",38.21,128.61],
+["제주 서귀포",33.23,126.56],["제주 차귀도",33.321,126.163],["추자도",33.961,126.313],["울릉도",37.48,130.938]];
 let loc=store.get('loc',null),favs=store.get('favs',[]),mulMode=store.get('mulMode','auto'),data=null,sel=0;
 
 /* ---------- 달·물때 ---------- */
@@ -192,6 +192,8 @@ const WX={0:'맑음',1:'대체로 맑음',2:'구름 조금',3:'흐림',45:'안�
 const DIR=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];
 const dname=d=>d==null?'-':DIR[Math.round(d/22.5)%16];
 const arrow=d=>`<svg class="arr" viewBox="0 0 24 24" style="transform:rotate(${(d||0)+180}deg)"><path d="M12 3l6 16-6-4-6 4z" fill="currentColor"/></svg>`;
+async function getDepth(la,lo){const u=`https://wms.gebco.net/mapserv?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=GEBCO_LATEST_2&QUERY_LAYERS=GEBCO_LATEST_2&STYLES=&SRS=EPSG:4326&BBOX=${lo-.01},${la-.01},${lo+.01},${la+.01}&WIDTH=3&HEIGHT=3&X=1&Y=1&INFO_FORMAT=text/plain&FORMAT=image/png`;
+ for(let k=0;k<2;k++){try{const t=await (await fetch(u)).text(),m=t.match(/value_list = '([-\d.]+)'/);if(m)return +m[1]}catch(e){}}return null}
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
 async function load(force){
  if(!loc){openSheet();return}
@@ -204,7 +206,7 @@ async function load(force){
    getJSON(`https://api.open-meteo.com/v1/forecast?${p}&wind_speed_unit=ms&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,pressure_msl,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset`),
    getJSON(`https://marine-api.open-meteo.com/v1/marine?${p}&hourly=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature,ocean_current_velocity,ocean_current_direction,sea_level_height_msl`)]);
   let depth=cached&&cached.depth!==undefined?cached.depth:null;
-  if(depth===null){try{const g=await getJSON(`https://api.opentopodata.org/v1/gebco2020?locations=${loc.lat},${loc.lon}`);depth=g.results[0].elevation}catch(e){depth=null}}
+  if(depth===null)depth=await getDepth(loc.lat,loc.lon);
   data={t:Date.now(),w,m,depth};store.set(key,data);render();
  }catch(e){
   if(cached){data=cached;render();$('#status').textContent='인터넷 연결이 안 돼 마지막 저장 예보를 보여줘요 ('+fmtT(cached.t)+')'}
@@ -224,6 +226,8 @@ function hourScore(h){let s=100,f=[];const danger=[];
  if(h.vis!=null&&h.vis<1000){s-=20;f.push('짙은 안개')}
  if(h.at<0){s-=10;f.push('체감 영하')}else if(h.at>33){s-=10;f.push('폭염')}
  if(danger.length)s=Math.min(s,10);return {s:Math.max(0,Math.round(s)),f,danger}}
+function judge(use){const best=use.reduce((a,h)=>h.s>a.s?h:a,use[0]),avg=use.reduce((a,h)=>a+h.s,0)/Math.max(1,use.length),sc=Math.round(best.s*0.6+avg*0.4);
+ return {best,sc,L:lvl(sc),danger:[...new Set(use.flatMap(h=>h.danger))]}}
 const lvl=s=>s>=75?['좋음','var(--good)']:s>=50?['보통','var(--ok)']:s>=25?['주의','var(--warn)']:['비추천','var(--bad)'];
 function extremes(times,lv){const out=[];
  for(let i=1;i<lv.length-1;i++){const a=lv[i-1],b=lv[i],c=lv[i+1];if(a==null||b==null||c==null)continue;
@@ -251,23 +255,22 @@ function render(){
  $('#locName').textContent=loc.name;$('#locSub').textContent=loc.lat.toFixed(3)+', '+loc.lon.toFixed(3)+' · 업데이트 '+fmtT(data.t);
  if(!/불러오지|연결/.test($('#status').textContent))$('#status').textContent='';
  const WD=['일','월','화','수','목','금','토'];
- $('#days').innerHTML=days.map((d,i)=>{const hs=B.H.filter(h=>h.day===d&&h.hr>=5&&h.hr<=19),best=Math.max(...hs.map(h=>h.s)),dt=new Date(d*864e5);
-  return `<button class="day" role="tab" aria-selected="${i===sel}" data-i="${i}"><b>${i===0?'오늘':i===1?'내일':WD[dt.getUTCDay()]+'요일'}</b><i>${dt.getUTCMonth()+1}/${dt.getUTCDate()} · ${mulOf(lunarDay(d),sys)}</i><span class="dot" style="background:${lvl(best)[1]}"></span></button>`}).join('');
+ $('#days').innerHTML=days.map((d,i)=>{const hs=B.H.filter(h=>h.day===d&&h.hr>=5&&h.hr<=19&&(i>0||h.ms+3600e3>Date.now())),j=judge(hs.length?hs:B.H.filter(h=>h.day===d)),dt=new Date(d*864e5);
+  return `<button class="day" role="tab" aria-selected="${i===sel}" data-i="${i}"><b>${i===0?'오늘':i===1?'내일':WD[dt.getUTCDay()]+'요일'}</b><i>${dt.getUTCMonth()+1}/${dt.getUTCDate()} · ${mulOf(lunarDay(d),sys)}</i><span class="dot" style="background:${j.danger.length?'var(--bad)':j.L[1]}"></span></button>`}).join('');
  const day=days[sel],DH=B.H.filter(h=>h.day===day),ld=lunarDay(day),mul=mulOf(ld,sys),str=mulStrength(ld);
  const nowH=B.H.find(h=>Date.now()>=h.ms&&Date.now()<h.ms+3600e3);
  // 판단: 오늘은 지금부터 해질녘까지, 다른 날은 낮(5~19시)
  const win=DH.filter(h=>h.hr>=5&&h.hr<=19&&(sel>0||h.ms+3600e3>Date.now()));const use=win.length?win:DH.filter(h=>h.ms+3600e3>Date.now());
- const best=use.reduce((a,h)=>h.s>a.s?h:a,use[0]||DH[0]);
- const avg=Math.round(use.reduce((a,h)=>a+h.s,0)/Math.max(1,use.length));
- const sc=Math.round((best.s*0.6+avg*0.4)),L=lvl(sc),danger=[...new Set(use.flatMap(h=>h.danger))];
+ const {best,sc,L,danger}=judge(use);
  $('#gauge').style.setProperty('--p',sc);$('#gauge').style.setProperty('--c',L[1]);$('#score').textContent=sc;
  $('#verdict').textContent=danger.length?'출조 위험':L[0];$('#verdict').style.color=danger.length?'var(--bad)':L[1];
  $('#heroWhen').textContent=(sel===0?'오늘 '+(win.length?'지금~해질녘':'남은 시간'):'낮 5~19시')+' 출조 판단';
  const mx=k=>Math.max(...use.map(h=>h[k]??0)),mn=k=>Math.min(...use.map(h=>h[k]??99));
  const goodHrs=use.filter(h=>h.s>=75).map(h=>h.hr);
  $('#heroSub').textContent=goodHrs.length?'좋은 시간: '+ranges(goodHrs):'좋음 등급 시간대가 없어요';
- const why=[`바람 ${mn('ws').toFixed(0)}~${mx('ws').toFixed(0)}m/s (${dname(best.wd)}풍), 돌풍 최대 ${mx('wg').toFixed(0)}m/s`,
-  best.wv!=null?`파고 ${mn('wv').toFixed(1)}~${mx('wv').toFixed(1)}m, 너울 ${(best.sw??0).toFixed(1)}m · 주기 ${(best.swp??0).toFixed(0)}초`:'이 위치는 파도 예보가 없어요 (육지 격자)',
+ const rg=(k,n)=>{const x=mn(k).toFixed(n),y=mx(k).toFixed(n);return x===y?x:x+'~'+y};
+ const why=[`바람 ${rg('ws',0)}m/s (${dname(best.wd)}풍), 돌풍 최대 ${mx('wg').toFixed(0)}m/s`,
+  best.wv!=null?`파고 ${rg('wv',1)}m, 너울 ${(best.sw??0).toFixed(1)}m · 주기 ${(best.swp??0).toFixed(0)}초`:'이 위치는 파도 예보가 없어요 (육지 격자)',
   `${mul} (음력 ${ld}일) · 조류 ${str>.75?'셈(사리)':str>.4?'보통':'약함(조금)'}`,
   `강수확률 최대 ${mx('pp')}% · ${WX[best.code]||''}`];
  $('#why').innerHTML=why.map(t=>`<li>${esc(t)}</li>`).join('');
@@ -320,7 +323,7 @@ function drawTide(day){
  const t0=day*864e5-9*3600e3,t1=t0+864e5,vs=pts.map(p=>p.sl),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.15||.1;
  const X=t=>12+(t-t0)/(t1-t0)*(Wd-24),Y=v=>Ht-26-(v-lo+pad)/(hi-lo+2*pad)*(Ht-56);
  let d='M'+X(pts[0].ms)+','+Y(pts[0].sl);
- for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],mx=(X(a.ms)+X(b.ms))/2;d+=` C${mx},${Y(a.sl)} ${mx},${Y(b.sl)} ${X(b.ms)},${Y(b.sl)}`}
+ const P=pts.map(p=>[X(p.ms),Y(p.sl)]);for(let i=1;i<P.length;i++){const p0=P[i-2]||P[i-1],p1=P[i-1],p2=P[i],p3=P[i+1]||P[i];d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`}
  const area=d+` L${X(pts.at(-1).ms)},${Ht-22} L${X(pts[0].ms)},${Ht-22} Z`;
  let g='';for(let h=0;h<=24;h+=6){const x=X(t0+h*3600e3);g+=`<line x1="${x}" x2="${x}" y1="18" y2="${Ht-22}" stroke="currentColor" opacity=".12"/><text x="${x}" y="${Ht-6}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".6">${h}시</text>`}
  const s=B.sun[day];if(s){[s.rise,s.set].forEach((t,i)=>{g+=`<line x1="${X(t)}" x2="${X(t)}" y1="18" y2="${Ht-22}" stroke="#f4b63f" stroke-dasharray="3 3" opacity=".8"/>`})}
