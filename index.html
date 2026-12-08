@@ -50,25 +50,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 <button class="btn ib" id="gpsBtn" aria-label="현재 위치"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 <button class="btn ib" id="refBtn" aria-label="새로고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
 </div>
-<div class="tabs" role="tablist"><button role="tab" data-tab="sea" aria-selected="true">바다 날씨</button><button role="tab" data-tab="land" aria-selected="false">육지 날씨</button></div>
 </header>
-<style>
-.tabs{max-width:720px;margin:8px auto 0;display:grid;grid-template-columns:1fr 1fr;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
-.tabs button{min-height:40px;border:0;border-radius:9px;background:none;font-weight:700;cursor:pointer;color:var(--mut)}
-.tabs button[aria-selected=true]{background:var(--sea);color:#fff}
-.lnow{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
-.lnow .ic{width:84px;height:84px}
-.big{font-size:56px;font-weight:800;line-height:1}
-.hscroll{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;margin:0 -4px}
-.hc{flex:none;scroll-snap-align:start;width:62px;text-align:center;background:var(--card2);border-radius:12px;padding:8px 2px;line-height:1.25;font-size:13px}
-.hc b{display:block;font-size:17px;margin:2px 0}.hc .ic{width:30px;height:30px;display:block;margin:4px auto}
-.hc.dchg{border-left:3px solid var(--acc)}
-.pop{color:var(--sea);font-size:12px}
-.drow{display:grid;grid-template-columns:64px 72px minmax(0,1fr) 92px;gap:6px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-.drow .ic{width:26px;height:26px;vertical-align:middle}
-.tbar{position:relative;height:6px;border-radius:3px;background:var(--line)}.tbar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#4fb3ff,#f4b63f)}
-.tmm{text-align:right;white-space:nowrap}
-</style>
 
 <div class="wrap">
 <div id="seaView">
@@ -155,15 +137,6 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 <p style="margin:0">출조 전에는 <a href="https://www.weather.go.kr/w/ocean/forecast/daily-forecast.do">기상청 해상예보·특보</a>와 <a href="https://www.khoa.go.kr/oceangrid/khoa/intro.do">국립해양조사원 바다누리 조석예보</a>를 꼭 함께 확인하세요. 구명조끼 착용, 갯바위·방파제 테트라포드 주의.</p>
 <p style="margin:8px 0 0"><button class="btn" id="mulBtn">물때 방식: <span id="mulMode">자동</span></button></p>
 </section>
-</div>
-
-<div id="landView" hidden>
-<p class="sm mut" id="lstatus" style="margin:10px 2px 0"></p>
-<section class="card"><div class="lnow"><div id="lIcon"></div><div><p class="sm mut" id="lPlace" style="margin:0">현재 위치</p><div class="big" id="lTemp">–</div><p id="lSky" style="margin:4px 0 0;font-weight:700"></p></div></div>
-<div class="chips" id="lChips"></div></section>
-<section class="card"><h2>시간별 예보</h2><div class="hscroll" id="lHours"></div></section>
-<section class="card"><h2>일별 예보</h2><div id="lDays"></div></section>
-<p class="sm mut" id="lSrc" style="margin:4px 4px 0"></p>
 </div>
 </div>
 
@@ -442,8 +415,8 @@ function drawTide(day){
  svg.innerHTML=`<defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sea)" stop-opacity=".45"/><stop offset="1" stop-color="var(--sea)" stop-opacity=".04"/></linearGradient></defs>${g}<path d="${area}" fill="url(#tg)"/><path d="${d}" fill="none" stroke="var(--sea)" stroke-width="2.5"/>${now}${ex}${cen}`}
 
 /* ---------- 위치 ---------- */
-function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load();if(tab==='land')loadLand(true)}
-const stat=m=>{$('#status').textContent=m;$('#lstatus').textContent=m};
+function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load()}
+const stat=m=>{$('#status').textContent=m};
 function gps(){if(!navigator.geolocation){stat('이 브라우저는 위치 기능을 지원하지 않아요.');return}
  stat('현재 위치 찾는 중…');
  navigator.geolocation.getCurrentPosition(p=>setLoc('현재 위치',p.coords.latitude,p.coords.longitude),
@@ -468,7 +441,7 @@ $('#srchForm').addEventListener('submit',async e=>{e.preventDefault();const q=$(
 $('#llForm').addEventListener('submit',e=>{e.preventDefault();const m=$('#ll').value.match(/(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/);if(m)setLoc('좌표 '+(+m[1]).toFixed(3)+', '+(+m[2]).toFixed(3),m[1],m[2])});
 $('#locBtn').addEventListener('click',openSheet);$('#closeSheet').addEventListener('click',closeSheet);
 $('#gpsBtn').addEventListener('click',gps);$('#gps2').addEventListener('click',gps);
-$('#refBtn').addEventListener('click',()=>tab==='land'?loadLand(true):load(true));
+$('#refBtn').addEventListener('click',()=>load(true));
 $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b){sel=+b.dataset.i;render()}});
 $('#mulBtn').addEventListener('click',()=>{mulMode=mulMode==='auto'?'7':mulMode==='7'?'8':'auto';store.set('mulMode',mulMode);if(data)render();else $('#mulMode').textContent=mulMode==='auto'?'자동':mulMode+'물때식'});
 const ro=new ResizeObserver(()=>{if(B)drawTide(tideDay())});ro.observe($('#tideSvg'));
@@ -477,93 +450,10 @@ const ro=new ResizeObserver(()=>{if(B)drawTide(tideDay())});ro.observe($('#tideS
  fig.addEventListener('pointermove',e=>{if(!tDrag)return;tOff=tDrag.o-(e.clientX-tDrag.x)/tDrag.w*864e5;redraw()});
  const end=()=>{if(!tDrag)return;tDrag=null;const o0=tOff,st=performance.now();const step=now=>{const k=Math.min(1,(now-st)/450),e=1-Math.pow(1-k,3);tOff=o0*(1-e);if(B)drawTide(tideDay());if(k<1)tAnim=requestAnimationFrame(step);else tOff=0};tAnim=requestAnimationFrame(step)};
  fig.addEventListener('pointerup',end);fig.addEventListener('pointercancel',end);fig.addEventListener('lostpointercapture',end)}
-setInterval(()=>{if(data&&B&&sel===0&&tab==='sea'&&!tDrag&&!tOff&&!document.hidden&&!$('#seaView').hidden)render()},60e3);
+setInterval(()=>{if(data&&B&&sel===0&&!tDrag&&!tOff&&!document.hidden)render()},60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&data&&Date.now()-data.t>30*60e3)load(true)});
-/* ---------- 육지 날씨 ---------- */
-let tab=store.get('tab','sea'),land=store.get('land',null),landBusy=false;
-const SKYN={1:'맑음',3:'구름많음',4:'흐림'},PTYN={1:'비',2:'비/눈',3:'눈',4:'소나기',5:'빗방울',6:'빗방울·눈날림',7:'눈날림'};
-function icon(k){const sun='<circle cx="16" cy="16" r="6" fill="#f4b63f"/><g stroke="#f4b63f" stroke-width="2" stroke-linecap="round"><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g>',
- cl='<path d="M10 25h14a6 6 0 0 0 0-12 8 8 0 0 0-15 2.5A5 5 0 0 0 10 25z" fill="#9fb6c9"/>',
- cl2='<path d="M12 24h12a5 5 0 0 0 0-10 7 7 0 0 0-13 2A4 4 0 0 0 12 24z" fill="#c9d6e2"/>',
- rain='<g stroke="#4fb3ff" stroke-width="2.2" stroke-linecap="round"><path d="M12 27l-1.5 3M18 27l-1.5 3M24 27l-1.5 3"/></g>',
- snow='<g fill="#9fd3ff"><circle cx="11" cy="28.5" r="1.6"/><circle cx="17" cy="29.5" r="1.6"/><circle cx="23" cy="28.5" r="1.6"/></g>';
- const m={sun,partly:'<g transform="translate(-4 -4) scale(.8)">'+sun+'</g>'+cl2,cloud:cl,rain:cl.replace('25h','22h').replace('A5 5 0 0 0 10 25','A5 5 0 0 0 10 22')+rain,snow:cl+snow,storm:cl+'<path d="M17 24l-3 5h4l-2 4" stroke="#f4b63f" stroke-width="2" fill="none"/>',fog:'<g stroke="#9fb6c9" stroke-width="2.5" stroke-linecap="round"><path d="M6 12h20M4 17h24M7 22h18"/></g>'};
- return `<svg class="ic" viewBox="0 0 32 32" aria-hidden="true">${m[k]||m.cloud}</svg>`}
-const kKind=(sky,pty)=>{pty=+pty||0;if(pty===3||pty===7)return'snow';if(pty)return'rain';return sky==1?'sun':sky==3?'partly':'cloud'};
-const kText=(sky,pty)=>+pty?PTYN[+pty]||'강수':SKYN[+sky]||'';
-const oKind=c=>c==null?'cloud':c===0?'sun':c<=2?'partly':c===3?'cloud':c<=48?'fog':c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':'rain';
-function dfs(lat,lon){const D=Math.PI/180,re=6371.00877/5,s1=30*D,s2=60*D,ol=126*D,oa=38*D;let sn=Math.log(Math.cos(s1)/Math.cos(s2))/Math.log(Math.tan(Math.PI/4+s2/2)/Math.tan(Math.PI/4+s1/2));
- const sf=Math.pow(Math.tan(Math.PI/4+s1/2),sn)*Math.cos(s1)/sn,ro=re*sf/Math.pow(Math.tan(Math.PI/4+oa/2),sn),ra=re*sf/Math.pow(Math.tan(Math.PI/4+lat*D/2),sn);
- let th=lon*D-ol;if(th>Math.PI)th-=2*Math.PI;if(th<-Math.PI)th+=2*Math.PI;th*=sn;return {nx:Math.floor(ra*Math.sin(th)+43.5),ny:Math.floor(ro-ra*Math.cos(th)+136.5)}}
-const kst=ms=>{const d=new Date(ms+9*3600e3);return {ymd:d.toISOString().slice(0,10).replace(/-/g,''),h:d.getUTCHours()}};
-function bases(){const n=Date.now(),a=kst(n-40*60e3),b=kst(n-45*60e3),c=kst(n-10*60e3);let vb=[23,20,17,14,11,8,5,2].find(x=>x<=c.h),vd=c.ymd;if(vb==null){vb=23;vd=kst(n-10*60e3-864e5).ymd}
- return {ncst:[a.ymd,String(a.h).padStart(2,'0')+'00'],ufcst:[b.ymd,String(b.h).padStart(2,'0')+'30'],vfcst:[vd,String(vb).padStart(2,'0')+'00']}}
-async function kfc(op,qs){const pref=store.get('kfcSrc',null),order=pref?[pref,pref==='dg'?'hub':'dg']:['dg','hub'];
- for(const src of order){try{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),12000);const r=await fetch(`${API}/kfc?op=${op}&src=${src}&${qs}`,{signal:ac.signal});clearTimeout(t);
-  const j=await r.json().catch(()=>null),it=j&&j.response&&j.response.body&&j.response.body.items&&j.response.body.items.item;
-  if(r.ok&&j.response.header&&j.response.header.resultCode==='00'&&it&&it.length){store.set('kfcSrc',src);return it}}catch(e){}}return null}
-function getPos(){return new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),()=>ok(null),{enableHighAccuracy:false,timeout:10000,maximumAge:600000})})}
-async function placeName(la,lo){try{const j=await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${la}&longitude=${lo}&localityLanguage=ko`);return [j.principalSubdivision,j.city||j.locality].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' ')||null}catch(e){return null}}
-const MIDC=[['11B10101',37.57,126.98],['11B20201',37.46,126.71],['11B20601',37.26,127.03],['11B20305',37.76,126.78],['11B20701',37.27,127.44],['11B20606',36.99,127.11],['11D10301',37.88,127.73],['11D10401',37.34,127.92],['11D20501',37.75,128.9],['11D20401',38.21,128.59],['11D20201',37.68,128.72],['11D20601',37.52,129.11],['11C20401',36.35,127.38],['11C20404',36.48,127.29],['11C20101',36.78,126.45],['11C20201',36.33,126.61],['11C20301',36.81,127.15],['11C10301',36.64,127.49],['11C10101',36.99,127.93],['11F20501',35.16,126.85],['21F20801',34.81,126.39],['11F20401',34.76,127.66],['11F20603',34.95,127.49],['11F20301',34.31,126.76],['11F10201',35.82,127.15],['21F10501',35.97,126.74],['11F10401',35.42,127.39],['11H10701',35.87,128.6],['11H10501',36.57,128.73],['11H10201',36.02,129.34],['11H10101',36.99,129.4],['11H20201',35.18,129.08],['11H20101',35.54,129.31],['11H20301',35.23,128.68],['11H20401',34.85,128.43],['11H20701',35.18,128.11],['11G00201',33.5,126.53],['11G00401',33.25,126.56],['11E00101',37.48,130.9]];
-const midLandReg=c=>c[0]==='1'&&c[2]==='E'?'11H10000':c.startsWith('11B')?'11B00000':c.startsWith('11G')?'11G00000':'11'+c.slice(2,4)+'0000';
-function midTm(){const k=kst(Date.now()-40*60e3);if(k.h>=18)return k.ymd+'1800';if(k.h>=6)return k.ymd+'0600';return kst(Date.now()-40*60e3-864e5).ymd+'1800'}
-async function getMid(la,lo){let b=null;for(const c of MIDC){const d=distKm(la,lo,c[1],c[2]);if(!b||d<b[1])b=[c[0],d]}if(!b||b[1]>120)return null;const tm=midTm();
- const [ta,ld]=await Promise.all([kfc('midta',`regId=${b[0]}&tmFc=${tm}`),kfc('midland',`regId=${midLandReg(b[0])}&tmFc=${tm}`)]);return ta||ld?{tm,ta:ta&&ta[0],ld:ld&&ld[0]}:null}
-const wKind=w=>!w?'cloud':/눈/.test(w)&&!/비/.test(w)?'snow':/비|소나기/.test(w)?'rain':/흐림/.test(w)?'cloud':/구름/.test(w)?'partly':'sun';
-async function loadLand(force){if(landBusy)return;if(!loc){$('#lstatus').textContent='위치를 골라 주세요. 바다·육지 탭이 같은 위치를 함께 써요.';openSheet();return}
- const same=land&&Math.abs(land.la-loc.lat)<1e-4&&Math.abs(land.lo-loc.lon)<1e-4;if(same&&!force&&Date.now()-land.t<20*60e3){renderLand();return}
- landBusy=true;$('#lstatus').textContent='날씨를 불러오는 중…';const note='';
- const la=loc.lat,lo=loc.lon,{nx,ny}=dfs(la,lo),B2=bases(),g=`nx=${nx}&ny=${ny}`;
- try{const [nc,uf,vf,om,nm,mid]=await Promise.all([kfc('ncst',`base_date=${B2.ncst[0]}&base_time=${B2.ncst[1]}&${g}`),kfc('ufcst',`base_date=${B2.ufcst[0]}&base_time=${B2.ufcst[1]}&${g}`),kfc('vfcst',`base_date=${B2.vfcst[0]}&base_time=${B2.vfcst[1]}&${g}&numOfRows=1000`),
-   getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&timezone=Asia%2FSeoul&wind_speed_unit=ms&forecast_days=10&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset`).catch(()=>null),(loc.name==='현재 위치'?placeName(la,lo).then(n=>n||loc.name):Promise.resolve(loc.name)),getMid(la,lo)]);
-  if(!om&&!vf)throw 0;land={t:Date.now(),la,lo,nm,note,nc,uf,vf,om,mid};store.set('land',land);renderLand()}
- catch(e){$('#lstatus').textContent=land?'연결이 안 돼 마지막 저장 날씨를 보여줘요.':'날씨를 불러오지 못했어요. 연결을 확인해 주세요.';if(land)renderLand()}
- landBusy=false;if(loc&&(Math.abs(la-loc.lat)>1e-4||Math.abs(lo-loc.lon)>1e-4))loadLand(true)}
-function renderLand(){if(!land)return;const L0=land,now=Date.now(),om=L0.om,kma=!!L0.vf;
- const kv=(arr,cat)=>{const x=arr&&arr.find(i=>i.category===cat);return x?x.obsrValue??x.fcstValue:null};
- // 시간별 (KMA 단기예보 우선)
- let H=[];if(L0.vf){const m={};for(const i of L0.vf){const k=i.fcstDate+i.fcstTime;(m[k]=m[k]||{k,ms:Date.parse(`${i.fcstDate.slice(0,4)}-${i.fcstDate.slice(4,6)}-${i.fcstDate.slice(6)}T${i.fcstTime.slice(0,2)}:00:00+09:00`)})[i.category]=i.fcstValue}
-  H=Object.values(m).sort((a,b)=>a.ms-b.ms).filter(h=>h.TMP!=null).map(h=>({ms:h.ms,t:+h.TMP,pop:+h.POP,kind:kKind(h.SKY,h.PTY),txt:kText(h.SKY,h.PTY),ws:+h.WSD,sky:h.SKY,pty:h.PTY,tmn:h.TMN,tmx:h.TMX}))}
- else if(om){H=om.hourly.time.map((t,i)=>({ms:toMs(t),t:om.hourly.temperature_2m[i],pop:om.hourly.precipitation_probability[i],kind:oKind(om.hourly.weather_code[i]),txt:WX[om.hourly.weather_code[i]]||'',ws:om.hourly.wind_speed_10m[i]}))}
- const HN=H.filter(h=>h.ms+3600e3>now).slice(0,48);
- // 현재
- let T=null,txt='',kind='cloud',reh=null,ws=null,wd=null,rn=null,feel=null;
- if(L0.nc){T=+kv(L0.nc,'T1H');reh=kv(L0.nc,'REH');ws=kv(L0.nc,'WSD');wd=kv(L0.nc,'VEC');rn=kv(L0.nc,'RN1');const pty=kv(L0.nc,'PTY'),sky=kv(L0.uf,'SKY')??(HN[0]&&HN[0].sky);kind=kKind(sky,pty);txt=kText(sky,pty)}
- if(om&&om.current){const c=om.current;if(T==null){T=c.temperature_2m;reh=c.relative_humidity_2m;ws=c.wind_speed_10m;wd=c.wind_direction_10m;rn=c.precipitation;kind=oKind(c.weather_code);txt=WX[c.weather_code]||''}feel=c.apparent_temperature}
- $('#lIcon').innerHTML=icon(kind);$('#lTemp').textContent=T!=null?Math.round(T*10)/10+'°':'–';$('#lSky').textContent=txt;
- $('#lPlace').textContent=(L0.nm||`${L0.la.toFixed(3)}, ${L0.lo.toFixed(3)}`)+' · '+fmtT(L0.t);
- // 일별
- const days={};const dkey=ms=>kstDay(ms);
- if(kma){for(const h of H){const d=dkey(h.ms),o=days[d]=days[d]||{d,src:'k',ts:[],am:null,pm:null,pa:0,pp:0};o.ts.push(h.t);if(h.tmn!=null)o.mn=+h.tmn;if(h.tmx!=null)o.mx=+h.tmx;const hr=new Date(h.ms+9*3600e3).getUTCHours();
-  if(hr<12){o.pa=Math.max(o.pa,h.pop);if(hr===9||!o.am)o.am=h.kind}else{o.pp=Math.max(o.pp,h.pop);if(hr===15||!o.pm)o.pm=h.kind}}
-  const od={};if(om)om.daily.time.forEach((t,i)=>{od[dkey(toMs(t+'T12:00'))]=[om.daily.temperature_2m_min[i],om.daily.temperature_2m_max[i]]});
-  for(const o of Object.values(days)){if(o.mn==null)o.mn=od[o.d]?Math.min(od[o.d][0],...o.ts):Math.min(...o.ts);if(o.mx==null)o.mx=od[o.d]?Math.max(od[o.d][1],...o.ts):Math.max(...o.ts)}}
- if(om){om.daily.time.forEach((t,i)=>{const d=dkey(toMs(t+'T12:00'));if(days[d]&&days[d].ts.length>=8)return;const k=oKind(om.daily.weather_code[i]),p=om.daily.precipitation_probability_max[i];
-  days[d]={d,src:'o',mn:om.daily.temperature_2m_min[i],mx:om.daily.temperature_2m_max[i],am:k,pm:k,pa:p,pp:p}})}
- if(L0.mid){const M=L0.mid,base=kstDay(Date.parse(`${M.tm.slice(0,4)}-${M.tm.slice(4,6)}-${M.tm.slice(6,8)}T12:00:00+09:00`)),ta=M.ta||{},ld=M.ld||{};
-  for(let n=3;n<=10;n++){const mn=ta['taMin'+n],mx=ta['taMax'+n],wa=ld['wf'+n+'Am']??ld['wf'+n],wp=ld['wf'+n+'Pm']??ld['wf'+n];if(mn==null&&wa==null)continue;const d=base+n;
-   if(days[d]&&days[d].src==='k'&&days[d].ts.length>=8)continue;const o=days[d]||{d};if((mn??o.mn)==null||(mx??o.mx)==null)continue;
-   days[d]={d,src:'m',mn:mn??o.mn,mx:mx??o.mx,am:wa?wKind(wa):o.am,pm:wp?wKind(wp):o.pm,pa:ld['rnSt'+n+'Am']??ld['rnSt'+n]??o.pa,pp:ld['rnSt'+n+'Pm']??ld['rnSt'+n]??o.pp,wa,wp}}}
- const today=kstDay(now),DL=Object.values(days).filter(o=>o.d>=today).sort((a,b)=>a.d-b.d).slice(0,10);
- const td=DL.find(o=>o.d===today),sr=om&&om.daily;
- $('#lChips').innerHTML=[feel!=null?`<span class="chip">체감 ${Math.round(feel)}°</span>`:'',td?`<span class="chip">최저 ${Math.round(td.mn)}° · 최고 ${Math.round(td.mx)}°</span>`:'',reh!=null?`<span class="chip">습도 ${Math.round(reh)}%</span>`:'',
-  ws!=null?`<span class="chip">${dname(+wd)}풍 ${(+ws).toFixed(1)}m/s</span>`:'',rn!=null&&String(rn)!=='0'&&String(rn)!=='강수없음'?`<span class="chip">강수 ${esc(rn)}${/mm/.test(rn)?'':'mm'}</span>`:'',
-  sr?`<span class="chip">일출 ${hhmm(toMs(sr.sunrise[0]))} · 일몰 ${hhmm(toMs(sr.sunset[0]))}</span>`:''].join('');
- let prevD=null;$('#lHours').innerHTML=HN.map((h,i)=>{const d=kstDay(h.ms),hr=new Date(h.ms+9*3600e3).getUTCHours(),chg=prevD!==null&&d!==prevD;prevD=d;
-  return `<div class="hc${chg?' dchg':''}"><span class="mut">${i===0?'지금':chg?WDN(d):hr+'시'}</span>${icon(h.kind)}<b>${Math.round(h.t)}°</b><span class="pop">${h.pop!=null?h.pop+'%':''}</span><br><span class="mut">${h.ws!=null?(+h.ws).toFixed(0)+'m/s':''}</span></div>`}).join('');
- const gmn=Math.min(...DL.map(o=>o.mn)),gmx=Math.max(...DL.map(o=>o.mx)),sp=Math.max(1,gmx-gmn);
- $('#lDays').innerHTML=DL.map(o=>`<div class="drow"><span><b>${o.d===today?'오늘':o.d===today+1?'내일':WDN(o.d)}</b><br><span class="sm mut">${new Date(o.d*864e5).getUTCMonth()+1}/${new Date(o.d*864e5).getUTCDate()}</span></span>
-  <span>${icon(o.am)}${icon(o.pm)}</span><span><span class="pop">${o.pa===o.pp?o.pa+'%':o.pa+'% / '+o.pp+'%'}</span><div class="tbar"><i style="left:${(o.mn-gmn)/sp*100}%;right:${(gmx-o.mx)/sp*100}%"></i></div></span>
-  <span class="tmm"><span class="mut">${Math.round(o.mn)}°</span> / <b>${Math.round(o.mx)}°</b></span></div>`).join('');
- const kd=DL.filter(o=>o.src==='k').length,md=DL.filter(o=>o.src==='m').length,od=DL.length-kd-md;
- $('#lSrc').textContent=(kma||md?[kma?`현재·시간별·${kd}일치 일별: 기상청 단기예보(초단기실황 포함)`:'',md?`${md}일치: 기상청 중기예보`:'',od?`${od}일치: Open-Meteo 예보`:''].filter(Boolean).join(', '):'기상청 예보 API가 아직 승인되지 않아 Open-Meteo 예보로 보여줘요. 승인되면 자동으로 기상청 자료로 바뀌어요.')+' · 일별은 오전/오후 날씨, 강수확률(오전/오후)';
- $('#lstatus').textContent=L0.note||'';if(tab==='land')syncHeader()}
-const WDN=d=>['일','월','화','수','목','금','토'][new Date(d*864e5).getUTCDay()]+'요일';
-function syncHeader(){if(tab==='land'&&loc){$('#locName').textContent=loc.name;$('#locSub').textContent=land?'육지 날씨'+(land.nm&&land.nm!==loc.name?' · '+land.nm:'')+' · '+fmtT(land.t):'불러오는 중'}
- else if(loc&&data){$('#locName').textContent=loc.name;$('#locSub').textContent=loc.lat.toFixed(3)+', '+loc.lon.toFixed(3)+' · 업데이트 '+fmtT(data.t)}}
-function setTab(t){tab=t;store.set('tab',t);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
- $('#seaView').hidden=t!=='sea';$('#landView').hidden=t!=='land';syncHeader();if(t==='land')loadLand(false);else if(data)drawTide([...new Set(B.H.map(h=>h.day))].filter(d=>d>=kstDay(Date.now()))[sel])}
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+let tab='sea';
+function syncHeader(){if(loc&&data){$('#locName').textContent=loc.name;$('#locSub').textContent=loc.lat.toFixed(3)+', '+loc.lon.toFixed(3)+' · 업데이트 '+fmtT(data.t)}}
 /* ---------- 지도 ---------- */
 let map=null,layers=null,pickMk=null,pick=null,layer=store.get('mapLayer','sat'),pickSeq=0;
 function loadLeaflet(){if(window.L)return Promise.resolve();return new Promise((ok,no)=>{
@@ -594,8 +484,8 @@ $('#mapGps').addEventListener('click',()=>{if(!navigator.geolocation||!map)retur
 $('#mapOk').addEventListener('click',()=>{if(!pick)return;const nm=$('#mapName').value.trim();
  if(nm&&!favs.some(f=>f[0]===nm&&Math.abs(f[1]-pick[0])<1e-3)){favs.unshift([nm,+pick[0].toFixed(4),+pick[1].toFixed(4)]);store.set('favs',favs)}
  $('#mapModal').hidden=true;setLoc(nm||('지도 포인트 '+pick[0].toFixed(3)+', '+pick[1].toFixed(3)),pick[0],pick[1])});
-setTab(tab);
-if(loc)load();else if(tab==='sea'){$('#verdict').textContent='위치를 골라주세요';openSheet()}
+try{localStorage.removeItem('land');localStorage.removeItem('tab');localStorage.removeItem('kfcSrc')}catch(e){}
+if(loc)load();else{$('#verdict').textContent='위치를 골라주세요';openSheet()}
 }
 </script>
 </body>
