@@ -103,7 +103,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 </section>
 
 <style>
-.tfig{position:relative;height:190px;margin:0 -4px}
+.tfig{position:relative;height:190px;margin:0 -4px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .tfig svg{position:absolute;inset:0;width:100%;height:100%}
 .tides{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:10px}
 .tide{background:var(--card2);border-radius:12px;padding:8px;text-align:center;line-height:1.25}
@@ -416,12 +416,15 @@ function render(){
 function nearObs(list){const r={};for(const k of ['wh','ws','tw']){let b=null;for(const o of list){if(o[k]==null||o.lat==null)continue;const d=distKm(loc.lat,loc.lon,o.lat,o.lon);if(d<=60&&(!b||d<b.d))b={...o,d}}r[k]=b}return (r.wh||r.ws||r.tw)?r:null}
 function ranges(a){const r=[];let s=a[0],p=a[0];for(let i=1;i<=a.length;i++){if(a[i]!==p+1){r.push(s===p?s+'시':s+'~'+(p+1)+'시');s=a[i]}p=a[i]}return r.slice(0,3).join(', ')}
 function beaufort(v){return v<1.6?'고요':v<3.4?'남실바람':v<5.5?'산들바람':v<8?'건들바람':v<10.8?'흔들바람':v<13.9?'된바람':v<17.2?'센바람':'큰바람'}
+let tOff=0,tDrag=null,tAnim=0;
+const tideDay=()=>[...new Set(B.H.map(h=>h.day))].filter(d=>d>=kstDay(Date.now()))[sel];
 function drawTide(day){
  const svg=$('#tideSvg'),Wd=svg.clientWidth||340,Ht=svg.clientHeight||190;
- const NOW=Date.now(),live=sel===0&&day===kstDay(NOW),t0=live?NOW-12*3600e3:day*864e5-9*3600e3,t1=t0+864e5;
+ const NOW=Date.now(),live=sel===0&&day===kstDay(NOW),b0=live?NOW-12*3600e3:day*864e5-9*3600e3,c0=b0+432e5,TV=B.TP.filter(h=>h.sl!=null);
+ if(TV.length)tOff=Math.min(Math.max(tOff,TV[0].ms-c0),TV.at(-1).ms-c0);const t0=b0+tOff,t1=t0+864e5;
  const pts=B.TP.filter(h=>h.ms>=t0&&h.ms<=t1&&h.sl!=null);
  if(pts.length<3){svg.innerHTML=`<text x="${Wd/2}" y="${Ht/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">조위 데이터 없음</text>`;return}
- const vs=pts.map(p=>p.sl),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.15||.1;
+ const vs=TV.filter(h=>h.ms>=b0-432e5&&h.ms<=b0+1296e5).map(p=>p.sl),lo=Math.min(...vs),hi=Math.max(...vs),pad=(hi-lo)*.15||.1;
  const X=t=>12+(t-t0)/(t1-t0)*(Wd-24),Y=v=>Ht-26-(v-lo+pad)/(hi-lo+2*pad)*(Ht-56);
  let d='M'+X(pts[0].ms)+','+Y(pts[0].sl);
  const P=pts.map(p=>[X(p.ms),Y(p.sl)]);for(let i=1;i<P.length;i++){const p0=P[i-2]||P[i-1],p1=P[i-1],p2=P[i],p3=P[i+1]||P[i];d+=` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`}
@@ -433,8 +436,10 @@ function drawTide(day){
  const ex=B.ex.filter(e=>e.t>=t0&&e.t<t1).map(e=>{const x=X(e.t),y=Y(e.v),ty=e.hi?y-10:y+18,anc=x<40?'start':x>Wd-40?'end':'middle';
   return `<circle cx="${x}" cy="${y}" r="4.5" fill="${e.hi?'var(--sea)':'var(--warn)'}"/><text x="${x}" y="${ty}" font-size="12" font-weight="700" text-anchor="${anc}" fill="currentColor">${hhmm(e.t)}</text>`}).join('');
  let now='';if(NOW>=t0&&NOW<t1){const x=X(NOW),v=pts.reduce((a,p)=>Math.abs(p.ms-NOW)<Math.abs(a.ms-NOW)?p:a,pts[0]);now=`<line x1="${x}" x2="${x}" y1="14" y2="${Ht-22}" stroke="var(--bad)" stroke-width="2"/><circle cx="${x}" cy="${Y(v.sl)}" r="5" fill="var(--bad)" stroke="#fff" stroke-width="2"/><text x="${x}" y="12" font-size="11" text-anchor="middle" fill="var(--bad)">지금 ${hhmm(NOW)}</text>`}
+ let cen='';if(Math.abs(tOff)>6e4){const tc=t0+432e5,x=X(tc),v=pts.reduce((a,p)=>Math.abs(p.ms-tc)<Math.abs(a.ms-tc)?p:a,pts[0]),dd=new Date(tc+9*3600e3),lab=`${dd.getUTCMonth()+1}/${dd.getUTCDate()} ${hhmm(tc)} · ${Math.round(v.sl*100)}cm`;
+  cen=`<line x1="${x}" x2="${x}" y1="22" y2="${Ht-22}" stroke="currentColor" stroke-dasharray="4 3" opacity=".7"/><circle cx="${x}" cy="${Y(v.sl)}" r="5" fill="var(--sea)" stroke="#fff" stroke-width="2"/><rect x="${x-62}" y="0" width="124" height="18" rx="9" fill="var(--card2)" stroke="var(--line)"/><text x="${x}" y="13" font-size="11.5" font-weight="700" text-anchor="middle" fill="currentColor">${lab}</text>`}
  svg.setAttribute('viewBox',`0 0 ${Wd} ${Ht}`);
- svg.innerHTML=`<defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sea)" stop-opacity=".45"/><stop offset="1" stop-color="var(--sea)" stop-opacity=".04"/></linearGradient></defs>${g}<path d="${area}" fill="url(#tg)"/><path d="${d}" fill="none" stroke="var(--sea)" stroke-width="2.5"/>${now}${ex}`}
+ svg.innerHTML=`<defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sea)" stop-opacity=".45"/><stop offset="1" stop-color="var(--sea)" stop-opacity=".04"/></linearGradient></defs>${g}<path d="${area}" fill="url(#tg)"/><path d="${d}" fill="none" stroke="var(--sea)" stroke-width="2.5"/>${now}${ex}${cen}`}
 
 /* ---------- 위치 ---------- */
 function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load();if(tab==='land')loadLand(true)}
@@ -466,8 +471,13 @@ $('#gpsBtn').addEventListener('click',gps);$('#gps2').addEventListener('click',g
 $('#refBtn').addEventListener('click',()=>tab==='land'?loadLand(true):load(true));
 $('#days').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b){sel=+b.dataset.i;render()}});
 $('#mulBtn').addEventListener('click',()=>{mulMode=mulMode==='auto'?'7':mulMode==='7'?'8':'auto';store.set('mulMode',mulMode);if(data)render();else $('#mulMode').textContent=mulMode==='auto'?'자동':mulMode+'물때식'});
-const ro=new ResizeObserver(()=>{if(B)drawTide([...new Set(B.H.map(h=>h.day))].filter(d=>d>=kstDay(Date.now()))[sel])});ro.observe($('#tideSvg'));
-setInterval(()=>{if(data&&B&&sel===0&&tab==='sea'&&!document.hidden&&!$('#seaView').hidden)render()},60e3);
+const ro=new ResizeObserver(()=>{if(B)drawTide(tideDay())});ro.observe($('#tideSvg'));
+{const fig=$('.tfig');let raf=0;const redraw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(B)drawTide(tideDay())})};
+ fig.addEventListener('pointerdown',e=>{if(!B)return;cancelAnimationFrame(tAnim);tDrag={x:e.clientX,o:tOff,w:($('#tideSvg').clientWidth||340)-24};fig.setPointerCapture(e.pointerId)});
+ fig.addEventListener('pointermove',e=>{if(!tDrag)return;tOff=tDrag.o-(e.clientX-tDrag.x)/tDrag.w*864e5;redraw()});
+ const end=()=>{if(!tDrag)return;tDrag=null;const o0=tOff,st=performance.now();const step=now=>{const k=Math.min(1,(now-st)/450),e=1-Math.pow(1-k,3);tOff=o0*(1-e);if(B)drawTide(tideDay());if(k<1)tAnim=requestAnimationFrame(step);else tOff=0};tAnim=requestAnimationFrame(step)};
+ fig.addEventListener('pointerup',end);fig.addEventListener('pointercancel',end);fig.addEventListener('lostpointercapture',end)}
+setInterval(()=>{if(data&&B&&sel===0&&tab==='sea'&&!tDrag&&!tOff&&!document.hidden&&!$('#seaView').hidden)render()},60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&data&&Date.now()-data.t>30*60e3)load(true)});
 /* ---------- 육지 날씨 ---------- */
 let tab=store.get('tab','sea'),land=store.get('land',null),landBusy=false;
