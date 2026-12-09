@@ -69,6 +69,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + e
 .chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;white-space:nowrap}
 .chip.acc{background:var(--acc);border-color:var(--acc);color:#1b1300;font-weight:700}
 .alert{background:color-mix(in srgb,var(--bad) 16%,var(--card));border:1px solid var(--bad);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+#heroCard{position:relative;overflow:hidden;isolation:isolate}#heroCard>*:not(.wxbg){position:relative;z-index:1}
+.wxbg{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 </style>
 <section class="card" id="heroCard">
 <div class="hero"><div class="gauge" id="gauge"><span id="score">–</span></div>
@@ -359,7 +361,7 @@ function render(){
  tn+=`<span class="mut sm" style="flex-basis:100%">${data.tide?'국립해양조사원 공식 예측 · 기준항 '+esc(data.tide.st):'모델 예측 (공식 조석 자료를 받지 못함)'}</span>`;
  $('#tideNow').innerHTML=tn;
  // 상황 카드
- const isNow=sel===0&&nowH,R0=isNow?nowH:(DH.find(h=>h.hr===12)||DH[0]);
+ const isNow=sel===0&&nowH,R0=isNow?nowH:(DH.find(h=>h.hr===12)||DH[0]);setScene(R0,isNow?Date.now():R0.ms);
  $('#condTitle').textContent=isNow?'지금 바다 상황 ('+hhmm(nowH.ms)+')':'정오 기준 바다 상황';
  const prev=B.H.find(h=>h.ms===R0.ms-3*3600e3),dp=prev?R0.ps-prev.ps:0,
   y=B.H.find(h=>h.ms===R0.ms-24*3600e3),dsst=y&&y.sst!=null&&R0.sst!=null?R0.sst-y.sst:null;
@@ -413,6 +415,54 @@ function drawTide(day){
   cen=`<line x1="${x}" x2="${x}" y1="22" y2="${Ht-22}" stroke="currentColor" stroke-dasharray="4 3" opacity=".7"/><circle cx="${x}" cy="${Y(v.sl)}" r="5" fill="var(--sea)" stroke="#fff" stroke-width="2"/><rect x="${x-62}" y="0" width="124" height="18" rx="9" fill="var(--card2)" stroke="var(--line)"/><text x="${x}" y="13" font-size="11.5" font-weight="700" text-anchor="middle" fill="currentColor">${lab}</text>`}
  svg.setAttribute('viewBox',`0 0 ${Wd} ${Ht}`);
  svg.innerHTML=`<defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sea)" stop-opacity=".45"/><stop offset="1" stop-color="var(--sea)" stop-opacity=".04"/></linearGradient></defs>${g}<path d="${area}" fill="url(#tg)"/><path d="${d}" fill="none" stroke="var(--sea)" stroke-width="2.5"/>${now}${ex}${cen}`}
+
+/* ---------- 날씨 배경 애니메이션 ---------- */
+let WXB={kind:'sun',night:false,wv:.5,ws:3,ld:15},wxSeed=null;
+function setScene(h,t){if(!h)return;const s=B.sun[h.day],c=h.code??0;
+ const kind=c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':c>=51?'rain':c===45||c===48?'fog':c>=3?'cloud':c>=1?'partly':'sun';
+ WXB={kind,night:s?(t<s.rise||t>s.set):false,wv:h.wv??.5,ws:h.ws??3,ld:lunarDay(h.day)};const key=kind+WXB.night;if(key!==wxSeed){wxSeed=key;wx.seed()}else wx.once()}
+const wx=(()=>{const hero=$('#heroCard'),cv=document.createElement('canvas');cv.className='wxbg';cv.setAttribute('aria-hidden','true');hero.prepend(cv);
+ const ctx=cv.getContext&&cv.getContext('2d');if(!ctx)return {seed(){},once(){}};
+ const RM=matchMedia('(prefers-reduced-motion: reduce)'),DK=matchMedia('(prefers-color-scheme: dark)'),rnd=(a,b)=>a+Math.random()*(b-a);
+ let W=300,H=200,P=[],stars=[],clouds=[],fogs=[],flash=0,nextF=0,vis=true,raf=0,last=0,T=0;
+ function size(){const r=hero.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=Math.round(W*d);cv.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0);seed()}
+ function seed(){const k=WXB.kind;P=[];stars=[];clouds=[];fogs=[];
+  const n=k==='rain'?Math.round(35+WXB.ws*5):k==='storm'?90:k==='snow'?55:0;for(let i=0;i<n;i++)P.push({x:rnd(0,W),y:rnd(-H,H),v:rnd(.7,1.2),r:rnd(1.2,3),p:rnd(0,6.3)});
+  if(WXB.night)for(let i=0;i<45;i++)stars.push({x:rnd(0,W),y:rnd(0,H*.6),r:rnd(.5,1.4),p:rnd(0,6.3)});
+  const nc=k==='partly'?2:k==='cloud'||k==='rain'||k==='storm'?5:k==='snow'?4:0;for(let i=0;i<nc;i++)clouds.push({x:rnd(-60,W),y:rnd(8,H*.35),s:rnd(.7,1.3),v:rnd(.05,.15)});
+  if(k==='fog')for(let i=0;i<4;i++)fogs.push({y:rnd(H*.15,H*.85),x:rnd(0,W),v:rnd(.1,.25),h:rnd(18,36)});once()}
+ function draw(dt){const k=WXB.kind,dk=DK.matches,nt=WXB.night,a=dk?.7:1;T+=dt;ctx.clearRect(0,0,W,H);
+  // 하늘 색
+  const g=ctx.createLinearGradient(0,0,0,H);const top=nt?'rgba(15,35,80,.42)':k==='sun'?'rgba(255,190,80,.20)':k==='partly'?'rgba(255,200,110,.13)':k==='fog'?'rgba(190,200,212,.32)':k==='storm'?'rgba(50,60,90,.35)':'rgba(110,135,165,.24)';
+  g.addColorStop(0,top);g.addColorStop(.75,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // 별·달·해
+  for(const s of stars){ctx.globalAlpha=(.35+.45*Math.sin(T/700+s.p))*(k==='sun'||k==='partly'?1:.5);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}ctx.globalAlpha=1;
+  const cx=W-46,cy=38;
+  if(nt&&(k==='sun'||k==='partly'||k==='cloud')){const r=13,ph=2*Math.PI*(WXB.ld-1)/29.53,f=(1-Math.cos(ph))/2;ctx.save();ctx.globalAlpha=.85;ctx.fillStyle='#f6f0d6';ctx.shadowColor='rgba(246,240,214,.6)';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();ctx.shadowBlur=0;
+   ctx.beginPath();ctx.arc(cx,cy,r+.5,0,7);ctx.clip();ctx.globalCompositeOperation='destination-out';ctx.globalAlpha=.9;ctx.beginPath();ctx.arc(cx+(ph<Math.PI?-1:1)*2*r*f,cy,r+1,0,7);ctx.fill();ctx.restore()}
+  else if(!nt&&(k==='sun'||k==='partly')){const pul=1+.06*Math.sin(T/900);const rg=ctx.createRadialGradient(cx,cy,4,cx,cy,70*pul);rg.addColorStop(0,'rgba(255,200,70,.55)');rg.addColorStop(.35,'rgba(255,190,70,.18)');rg.addColorStop(1,'rgba(255,190,70,0)');ctx.fillStyle=rg;ctx.fillRect(cx-80,cy-80,160,160);
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(T/9000);ctx.strokeStyle='rgba(255,190,60,.45)';ctx.lineWidth=2;ctx.lineCap='round';for(let i=0;i<12;i++){ctx.rotate(Math.PI/6);ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(31+3*Math.sin(T/600+i),0);ctx.stroke()}ctx.restore();
+   ctx.fillStyle='rgba(255,196,64,.85)';ctx.beginPath();ctx.arc(cx,cy,17,0,7);ctx.fill()}
+  // 구름
+  const cc=k==='storm'?(dk?'rgba(120,130,150,.40)':'rgba(90,100,120,.30)'):(dk?'rgba(210,222,235,.20)':'rgba(255,255,255,.75)'),ce=dk?'rgba(0,0,0,0)':'rgba(120,140,160,.18)';
+  for(const c of clouds){c.x+=c.v*dt/16;if(c.x>W+80)c.x=-90;ctx.fillStyle=cc;ctx.strokeStyle=ce;ctx.lineWidth=1;ctx.beginPath();const s=c.s;
+   [[0,0,18],[18,-8,22],[40,0,17],[20,6,18]].forEach(([x,y,r])=>{ctx.moveTo(c.x+x*s+r*s,c.y+y*s);ctx.arc(c.x+x*s,c.y+y*s,r*s,0,7)});ctx.fill()}
+  // 안개
+  for(const f of fogs){f.x+=f.v*dt/16;if(f.x>W)f.x-=W;const fg=ctx.createLinearGradient(0,f.y-f.h,0,f.y+f.h);const fc=dk?'200,210,225':'235,240,245';fg.addColorStop(0,`rgba(${fc},0)`);fg.addColorStop(.5,`rgba(${fc},.45)`);fg.addColorStop(1,`rgba(${fc},0)`);ctx.fillStyle=fg;ctx.fillRect(0,f.y-f.h,W,f.h*2)}
+  // 물결
+  const A=3+Math.min(WXB.wv,3)*5,sp=(.35+Math.min(WXB.ws,16)*.07)/1000,wc=dk?'79,179,255':'21,114,182';
+  [[.10,.82,1,90],[.14,.88,1.4,70],[.20,.94,1.9,55]].forEach(([al,yb,ph,L],i)=>{ctx.fillStyle=`rgba(${wc},${al*a})`;ctx.beginPath();ctx.moveTo(0,H);for(let x=0;x<=W+6;x+=6)ctx.lineTo(x,H*yb+Math.sin(x/L+T*sp*(1+i*.3)+ph)*A*(1-i*.15)+Math.sin(x/(L*.43)-T*sp*1.7)*A*.25);ctx.lineTo(W,H);ctx.fill()});
+  // 비·눈
+  if(k==='rain'||k==='storm'){const sl=Math.min(WXB.ws,15)*.5;ctx.strokeStyle=dk?'rgba(140,200,255,.45)':'rgba(40,120,200,.38)';ctx.lineWidth=1.3;ctx.beginPath();for(const d of P){d.y+=d.v*8*dt/16;d.x+=sl*.25*dt/16;if(d.y>H){d.y=rnd(-30,-5);d.x=rnd(-20,W)}const l=10+d.v*6;ctx.moveTo(d.x,d.y);ctx.lineTo(d.x+sl*.5,d.y+l)}ctx.stroke()}
+  if(k==='snow'){ctx.fillStyle=dk?'rgba(235,245,255,.75)':'rgba(150,190,225,.75)';for(const d of P){d.y+=d.v*.9*dt/16;d.x+=Math.sin(T/900+d.p)*.3;if(d.y>H){d.y=-5;d.x=rnd(0,W)}ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,7);ctx.fill()}}
+  if(k==='storm'){if(T>nextF){flash=1;nextF=T+rnd(3500,8000)}if(flash>0){ctx.fillStyle=`rgba(255,255,255,${.35*flash})`;ctx.fillRect(0,0,W,H);flash-=dt/180}}}
+ function loop(t){raf=0;const dt=Math.min(64,last?t-last:16);if(dt>=30||!last){last=t;draw(dt)}if(vis&&!document.hidden&&!RM.matches)raf=requestAnimationFrame(loop);else last=0}
+ function once(){if(RM.matches||document.hidden||!vis){draw(16)}else if(!raf)raf=requestAnimationFrame(loop)}
+ new ResizeObserver(size).observe(hero);
+ if(window.IntersectionObserver)new IntersectionObserver(e=>{vis=e[0].isIntersecting;once()}).observe(hero);
+ document.addEventListener('visibilitychange',once);RM.addEventListener&&RM.addEventListener('change',once);
+ return {seed,once}})();
+window.wxDemo=(k,n,ws,wv)=>{WXB={...WXB,kind:k,night:!!n,ws:ws??WXB.ws,wv:wv??WXB.wv};wxSeed=k+!!n;wx.seed()};
 
 /* ---------- 위치 ---------- */
 function setLoc(name,lat,lon){loc={name,lat:+(+lat).toFixed(4),lon:+(+lon).toFixed(4)};store.set('loc',loc);closeSheet();data=null;sel=0;load()}
